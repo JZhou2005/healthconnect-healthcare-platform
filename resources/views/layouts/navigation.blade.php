@@ -21,6 +21,11 @@
                         📺 {{ __('Live Queue Display') }}
                     </x-nav-link>
 
+                    <!-- NEW: Digital Check-In Navigation Link -->
+    <x-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.*')">
+        📲 {{ __('Digital Check-In') }}
+</x-nav-link>
+
                     <!-- Analytics Link (Hidden from Patients) -->
                     @if(Auth::user()->role !== 'patient')
                         <x-nav-link :href="route('analytics.index')" :active="request()->routeIs('analytics.index')">

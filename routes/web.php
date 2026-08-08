@@ -6,6 +6,7 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\DoctorController;
 use App\Http\Controllers\QueueDisplayController;
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\PatientCheckInController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -26,12 +27,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // 🏥 Patient Portal
     Route::middleware(['role:patient'])->prefix('patient')->name('patient.')->group(function () {
-        // FIXED: Calls AppointmentController@index to pass $availableDoctors & $activeTicket
         Route::get('/dashboard', [AppointmentController::class, 'index'])->name('dashboard');
 
         // Booking Routes
         Route::get('/appointments/create', [AppointmentController::class, 'create'])->name('appointments.create');
         Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
+
+        // 📲 Patient Check-In Engine Routes
+        Route::get('/checkin', [PatientCheckInController::class, 'index'])->name('checkin.index');
+        Route::post('/checkin/{appointment}', [PatientCheckInController::class, 'checkIn'])->name('checkin.process');
     });
 
     // 👨‍⚕️ Doctor Portal
@@ -41,8 +45,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/queue/{queue}/complete', [DoctorController::class, 'complete'])->name('queue.complete');
         Route::post('/queue/{queue}/skip', [DoctorController::class, 'skip'])->name('queue.skip');
         
-        // Doctor availability toggle route (named: doctor.toggle-availability)
+        // Doctor availability toggle route
         Route::post('/toggle-availability', [DoctorController::class, 'toggleAvailability'])->name('toggle-availability');
+
+        // ⏳ Queue Delay & Pushback Management Routes
+        Route::post('/queue/{queue}/push-back', [DoctorController::class, 'pushBack'])->name('queue.pushBack');
+        Route::post('/queue/{queue}/status', [DoctorController::class, 'updateStatus'])->name('queue.status');
+
+        // 🔁 Ticket Transfer & Consultation Notes Routes
+        Route::post('/queue/{queue}/transfer', [DoctorController::class, 'transfer'])->name('queue.transfer');
+        Route::post('/queue/{queue}/notes', [DoctorController::class, 'saveNotes'])->name('queue.saveNotes');
     });
 
     // 📊 Clinic Analytics Dashboard

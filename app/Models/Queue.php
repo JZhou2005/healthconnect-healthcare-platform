@@ -17,6 +17,8 @@ class Queue extends Model
         'status',
         'called_at',
         'completed_at',
+        'doctor_notes',    
+        'transfer_reason',
     ];
 
     public function patient()
