@@ -13,6 +13,11 @@ return new class extends Migration
     {
         Schema::create('appointment_bookings', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('slot_id')->constrained('medical_provider_slots')->onDelete('cascade');
+            $table->enum('booking_type', ['In-Person', 'Telehealth']);
+            $table->enum('status', ['Scheduled', 'Rescheduled', 'Cancelled', 'Completed'])->default('Scheduled');
+            $table->text('reason')->nullable();
             $table->timestamps();
         });
     }

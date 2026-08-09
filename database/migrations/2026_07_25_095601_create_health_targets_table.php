@@ -13,6 +13,9 @@ return new class extends Migration
     {
         Schema::create('health_targets', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
+            $table->string('target_type'); // e.g. Daily Steps, Daily Hydration
+            $table->integer('target_value');
             $table->timestamps();
         });
     }

@@ -12,7 +12,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('prescription_orders', function (Blueprint $table) {
-            $table->id();
+           $table->id();
+            $table->foreignId('encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
+            $table->string('medication_name');
+            $table->string('dosage');
+            $table->string('instructions');
             $table->timestamps();
         });
     }

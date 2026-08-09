@@ -13,6 +13,9 @@ return new class extends Migration
     {
         Schema::create('user_audit_logs', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->string('action');
+            $table->string('ip_address')->nullable();
             $table->timestamps();
         });
     }

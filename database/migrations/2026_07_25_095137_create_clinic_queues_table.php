@@ -13,7 +13,11 @@ return new class extends Migration
     {
         Schema::create('clinic_queues', function (Blueprint $table) {
             $table->id();
-            $table->timestamps();
+            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('doctor_id')->constrained('users')->onDelete('cascade');
+            $table->integer('queue_number');
+            $table->enum('status', ['Waiting', 'Arrived', 'With Doctor', 'Completed', 'Delayed'])->default('Waiting');
+            $table->timestamps();   
         });
     }
 
