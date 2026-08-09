@@ -10,6 +10,7 @@ return new class extends Migration
      * Run the migrations.
      */
     public function up(): void
+<<<<<<< HEAD
 {
     Schema::create('user_audit_logs', function (Blueprint $table) {
         $table->id();
@@ -20,6 +21,18 @@ return new class extends Migration
         $table->timestamps();
     });
 }
+=======
+    {
+        Schema::create('user_audit_logs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->nullable()->constrained()->onDelete('cascade');
+            $table->string('action');
+            $table->text('description')->nullable();
+            $table->timestamps();
+        });
+    }
+
+>>>>>>> 2ff2e56b8a355cbe8ba12cfedf201c27724dc2dd
     /**
      * Reverse the migrations.
      */
