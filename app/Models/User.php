@@ -22,6 +22,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role',
+        'is_available',
     ];
 
     /**
@@ -46,4 +48,40 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    /**
+ * Get the target dashboard route name based on the user's role.
+ */
+public function getDashboardRouteName(): string
+{
+    return match ($this->role) {
+        'doctor' => 'doctor.dashboard',
+        default  => 'patient.dashboard',
+    };
+}
+
+// Patient's appointments
+public function appointments()
+{
+    return $this->hasMany(Appointment::class, 'patient_id');
+}
+
+// Doctor's assigned appointments
+public function doctorAppointments()
+{
+    return $this->hasMany(Appointment::class, 'doctor_id');
+}
+
+// Doctor's weekly schedule
+public function schedules()
+{
+    return $this->hasMany(Schedule::class, 'doctor_id');
+}
+
+// Patient's queue tickets
+public function queues()
+{
+    return $this->hasMany(Queue::class, 'patient_id');
+}
+
 }
