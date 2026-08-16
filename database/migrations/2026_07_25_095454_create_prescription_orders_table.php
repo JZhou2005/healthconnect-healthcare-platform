@@ -9,13 +9,22 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-    public function up(): void
-    {
-        Schema::create('prescription_orders', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
-    }
+public function up(): void
+{
+    Schema::create('prescription_orders', function (Blueprint $table) {
+        $table->id();
+        $table->foreignId('clinical_encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
+        
+        $table->string('medication_name');
+        $table->string('dosage');
+        $table->string('frequency');
+        $table->string('duration');
+        $table->text('instructions')->nullable();
+        $table->enum('status', ['DRAFT', 'AUTHORIZED', 'ISSUED'])->default('DRAFT');
+        
+        $table->timestamps();
+    });
+}
 
     /**
      * Reverse the migrations.
