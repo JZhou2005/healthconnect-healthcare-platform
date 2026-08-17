@@ -14,9 +14,13 @@ return new class extends Migration
         Schema::create('prescription_orders', function (Blueprint $table) {
            $table->id();
             $table->foreignId('encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
+            $table->foreignId('clinical_encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
             $table->string('medication_name');
             $table->string('dosage');
-            $table->string('instructions');
+            $table->string('frequency');
+            $table->string('duration');
+            $table->text('instructions')->nullable();
+            $table->enum('status', ['DRAFT', 'AUTHORIZED', 'ISSUED'])->default('DRAFT');
             $table->timestamps();
         });
     }
