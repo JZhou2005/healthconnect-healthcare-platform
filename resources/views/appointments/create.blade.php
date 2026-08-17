@@ -1,88 +1,101 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Book Appointment - HealthConnect</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<body class="bg-light">
-    <div class="container py-5">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>Book a Doctor Appointment</h2>
-            <a href="{{ route('slots.index') }}" class="btn btn-outline-secondary">Go to Doctor View (/slots)</a>
-        </div>
+<x-app-layout>
+    <div class="py-8 bg-slate-50 min-h-screen">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
 
-        <!-- Success & Error Alerts -->
-        @if(session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="alert alert-danger">{{ session('error') }}</div>
-        @endif
-
-        <!-- Filter / Search Bar -->
-        <div class="card shadow-sm mb-4">
-            <div class="card-body">
-                <form action="{{ route('appointments.create') }}" method="GET" class="row g-3">
-    <div class="col-md-8">
-        <label class="form-label fw-bold">Filter by Department</label>
-        <select name="department" class="form-select">
-            <option value="">All Departments</option>
-            <option value="General Practice" {{ request('department') == 'General Practice' ? 'selected' : '' }}>General Practice</option>
-            <option value="Cardiology" {{ request('department') == 'Cardiology' ? 'selected' : '' }}>Cardiology</option>
-            <option value="Pediatrics" {{ request('department') == 'Pediatrics' ? 'selected' : '' }}>Pediatrics</option>
-            <option value="Dermatology" {{ request('department') == 'Dermatology' ? 'selected' : '' }}>Dermatology</option>
-        </select>
-    </div>
-    <div class="col-md-4 d-flex align-items-end">
-        <button type="submit" class="btn btn-primary w-100 me-2">Search Slots</button>
-        <a href="{{ route('appointments.create') }}" class="btn btn-outline-secondary">Reset</a>
-    </div>
-</form>
+            <!-- Title Header -->
+            <div class="flex items-center justify-between">
+                <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+                    Book a Doctor Appointment
+                </h1>
             </div>
-        </div>
 
-        <!-- Available Slots List -->
-        <div class="card shadow-sm">
-            <div class="card-header bg-primary text-white">
-                <h5 class="card-title mb-0">Available Real-Time Slots</h5>
+            <!-- Flash Success Notification -->
+            @if(session('status') || session('success'))
+            <div class="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 shadow-sm">
+                <div class="flex-shrink-0 p-1.5 bg-emerald-500 text-white rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                </div>
+                <div class="text-sm font-medium">
+                    {{ session('status') ?? session('success') }}
+                </div>
             </div>
-            <div class="card-body p-0">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Department</th>
-                            <th>Date & Start Time</th>
-                            <th>End Time</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($slots as $slot)
-                            <tr>
-                                <td><span class="badge bg-info text-dark">{{ $slot->department }}</span></td>
-                                <td>{{ \Carbon\Carbon::parse($slot->start_time)->format('M d, Y - h:i A') }}</td>
-                                <td>{{ \Carbon\Carbon::parse($slot->end_time)->format('h:i A') }}</td>
-                                <td>
+            @endif
+
+            <!-- Filter Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6">
+                <form action="{{ route('appointments.create') }}" method="GET" class="flex flex-col sm:flex-row items-end justify-between gap-4">
+                    <div class="w-full sm:w-auto flex-1">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Filter by Department</label>
+                        <select name="department" class="w-full rounded-xl border-slate-200 bg-slate-50 text-slate-800 text-sm focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 py-2.5 px-3">
+                            <option value="">All Departments</option>
+                            <option value="General Practice" {{ request('department') == 'General Practice' ? 'selected' : '' }}>General Practice</option>
+                            <option value="Cardiology" {{ request('department') == 'Cardiology' ? 'selected' : '' }}>Cardiology</option>
+                            <option value="Pediatrics" {{ request('department') == 'Pediatrics' ? 'selected' : '' }}>Pediatrics</option>
+                            <option value="Dermatology" {{ request('department') == 'Dermatology' ? 'selected' : '' }}>Dermatology</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <button type="submit" class="py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl shadow-md transition-all cursor-pointer">
+                            Search Slots
+                        </button>
+                        <a href="{{ route('appointments.create') }}" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-xl transition-all text-center">
+                            Reset
+                        </a>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Available Slots Table Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-4 px-6 bg-blue-600 text-white font-bold text-base">
+                    Available Real-Time Slots
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                                <th class="py-3.5 px-6">Department</th>
+                                <th class="py-3.5 px-6">Date & Start Time</th>
+                                <th class="py-3.5 px-6">End Time</th>
+                                <th class="py-3.5 px-6">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-sm text-slate-700">
+                            @forelse($slots ?? [] as $slot)
+                            <tr class="hover:bg-slate-50 transition-colors">
+                                <td class="py-4 px-6">
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-100 text-cyan-800">
+                                        {{ $slot->department }}
+                                    </span>
+                                </td>
+                                <td class="py-4 px-6 font-medium text-slate-800">
+                                    {{ \Carbon\Carbon::parse($slot->start_time)->format('M d, Y - h:i A') }}
+                                </td>
+                                <td class="py-4 px-6 text-slate-600">
+                                    {{ \Carbon\Carbon::parse($slot->end_time)->format('h:i A') }}
+                                </td>
+                                <td class="py-4 px-6">
                                     <form action="{{ route('appointments.store') }}" method="POST">
                                         @csrf
                                         <input type="hidden" name="slot_id" value="{{ $slot->id }}">
-                                        <button type="submit" class="btn btn-success btn-sm">Book Appointment</button>
+                                        <button type="submit" class="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg transition-all cursor-pointer">
+                                            Book Appointment
+                                        </button>
                                     </form>
                                 </td>
                             </tr>
-                        @empty
+                            @empty
                             <tr>
-                                <td colspan="4" class="text-center py-4 text-muted">
-                                    No available slots found for this selection. Go to <a href="{{ route('slots.index') }}">Doctor Management</a> to add new slots!
+                                <td colspan="4" class="py-8 text-center text-slate-400 font-medium">
+                                    No time slots are currently available.
                                 </td>
                             </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
+
         </div>
     </div>
-</body>
-</html>
+</x-app-layout>

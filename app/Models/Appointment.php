@@ -11,6 +11,7 @@ class Appointment extends Model
 
     protected $fillable = [
         'patient_id',
+        'slot_id',
         'doctor_id',
         'appointment_date',
         'appointment_time',
@@ -26,6 +27,11 @@ class Appointment extends Model
     public function doctor()
     {
         return $this->belongsTo(User::class, 'doctor_id');
+    }
+
+    public function slot()
+    {
+        return $this->belongsTo(MedicalProviderSlot::class, 'slot_id');
     }
 
     public function queue()

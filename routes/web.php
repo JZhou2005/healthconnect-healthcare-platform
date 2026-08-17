@@ -2,22 +2,97 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ProfileController;
+
+// Member 1 Controllers
+use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\DoctorController;
+use App\Http\Controllers\PatientCheckInController;
+use App\Http\Controllers\QueueDisplayController;
+use App\Http\Controllers\AnalyticsController;
+
+// Member 2 Controllers
 use App\Http\Controllers\SlotController;
 use App\Http\Controllers\AppointmentBookingController;
-use App\Http\Controllers\AppointmentController;
 
-// Redirect home URL directly to Patient Bookings
+/*
+|--------------------------------------------------------------------------
+| Public Routes
+|--------------------------------------------------------------------------
+*/
+
+// Root URL redirects directly to Login
 Route::get('/', function () {
-    return redirect()->route('appointments.index');
+    return redirect()->route('login');
 });
 
-// Member 2: Doctor Slot Management Routes
-Route::get('/slots', [SlotController::class, 'index'])->name('slots.index');
-Route::post('/slots', [SlotController::class, 'store'])->name('slots.store');
-Route::delete('/slots/{slot}', [SlotController::class, 'destroy'])->name('slots.destroy');
+// Member 1: Live Public Display Board (No Authentication Required)
+Route::get('/queue-board', [QueueDisplayController::class, 'index'])->name('queue.display');
+Route::get('/queue-board/data', [QueueDisplayController::class, 'getLiveData'])->name('queue.display.data');
 
-// Member 2: Patient Search & Appointment Booking Routes
-Route::get('/my-bookings', [AppointmentBookingController::class, 'index'])->name('appointments.index');
-Route::get('/appointments/create', [AppointmentBookingController::class, 'create'])->name('appointments.create');
-Route::post('/appointments/book', [AppointmentBookingController::class, 'store'])->name('appointments.store');
-Route::patch('/appointments/{id}/cancel', [AppointmentBookingController::class, 'cancel'])->name('appointments.cancel');
+/*
+|--------------------------------------------------------------------------
+| Authenticated Routes
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // Smart Redirect for '/dashboard' based on user role
+    Route::get('/dashboard', function () {
+        return redirect()->route(auth()->user()->getDashboardRouteName());
+    })->name('dashboard');
+
+    // Profile Routes (Laravel Breeze)
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Member 1: Clinic Analytics Dashboard
+    Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Doctor-Only Routes (Role: doctor)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware(['role:doctor'])->group(function () {
+        // Member 1: Doctor Queue Management Console
+        Route::get('/doctor/dashboard', [DoctorController::class, 'dashboard'])->name('doctor.dashboard');
+        Route::post('/doctor/toggle-availability', [DoctorController::class, 'toggleAvailability'])->name('doctor.toggle-availability');
+        Route::post('/doctor/queue/call-next', [DoctorController::class, 'callNext'])->name('doctor.queue.callNext');
+        Route::post('/doctor/queue/{queue}/complete', [DoctorController::class, 'complete'])->name('doctor.queue.complete');
+        Route::post('/doctor/queue/{queue}/skip', [DoctorController::class, 'skip'])->name('doctor.queue.skip');
+        Route::post('/doctor/queue/{queue}/push-back', [DoctorController::class, 'pushBack'])->name('doctor.queue.pushBack');
+        Route::post('/doctor/queue/{queue}/notes', [DoctorController::class, 'saveNotes'])->name('doctor.queue.saveNotes');
+        Route::post('/doctor/queue/{queue}/status', [DoctorController::class, 'updateStatus'])->name('doctor.queue.status');
+        Route::post('/doctor/queue/{queue}/transfer', [DoctorController::class, 'transfer'])->name('doctor.queue.transfer');
+
+        // Member 2: Doctor Provider Slot Management (Restricted to Doctors)
+        Route::resource('slots', SlotController::class)->only(['index', 'store', 'destroy']);
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Patient-Only Routes (Role: patient)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware(['role:patient'])->group(function () {
+        // Member 1: Patient Dashboard & Walk-In Queue Entry
+        Route::get('/patient/dashboard', [AppointmentController::class, 'index'])->name('patient.dashboard');
+        Route::get('/patient/appointments/create', [AppointmentController::class, 'create'])->name('patient.appointments.create');
+        Route::post('/patient/appointments', [AppointmentController::class, 'store'])->name('patient.appointments.store');
+
+        // Member 1: Patient Digital Check-In Engine
+        Route::get('/patient/checkin', [PatientCheckInController::class, 'index'])->name('patient.checkin.index');
+        Route::post('/patient/checkin/{appointment}', [PatientCheckInController::class, 'checkIn'])->name('patient.checkin.process');
+
+        // Member 2: Advance Slot Booking & Management
+        Route::get('/my-bookings', [AppointmentBookingController::class, 'index'])->name('appointments.index');
+        Route::get('/appointments/create', [AppointmentBookingController::class, 'create'])->name('appointments.create');
+        Route::post('/appointments/book', [AppointmentBookingController::class, 'store'])->name('appointments.store');
+        Route::patch('/appointments/{id}/cancel', [AppointmentBookingController::class, 'cancel'])->name('appointments.cancel');
+    });
+
+});
+
+require __DIR__.'/auth.php';
