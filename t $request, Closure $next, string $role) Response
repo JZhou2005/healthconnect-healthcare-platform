@@ -1,0 +1,569 @@
+[1mdiff --git a/app/Http/Middleware/RoleMiddleware.php b/app/Http/Middleware/RoleMiddleware.php[m
+[1mindex d1f12f2..6a4a66f 100644[m
+[1m--- a/app/Http/Middleware/RoleMiddleware.php[m
+[1m+++ b/app/Http/Middleware/RoleMiddleware.php[m
+[36m@@ -8,13 +8,12 @@[m
+ [m
+ class RoleMiddleware[m
+ {[m
+[31m-    public function handle(Request $request, Closure $next, string $role): Response[m
+[32m+[m[32m    public function handle(Request $request, Closure $next, string ...$roles): Response[m
+     {[m
+[31m-        // Check if user is logged in and matches the required role[m
+[31m-        if (! $request->user() || $request->user()->role !== $role) {[m
+[32m+[m[32m        if (! $request->user() || ! in_array($request->user()->role, $roles, true)) {[m
+             abort(403, 'Unauthorized access.');[m
+         }[m
+ [m
+         return $next($request);[m
+     }[m
+[31m-}[m
+\ No newline at end of file[m
+[32m+[m[32m}[m
+[1mdiff --git a/app/Models/Queue.php b/app/Models/Queue.php[m
+[1mindex ad61eca..1819d33 100644[m
+[1m--- a/app/Models/Queue.php[m
+[1m+++ b/app/Models/Queue.php[m
+[36m@@ -14,6 +14,7 @@[m [mclass Queue extends Model[m
+         'patient_id',[m
+         'doctor_id',[m
+         'appointment_id',[m
+[32m+[m[32m        'reason',[m
+         'status',[m
+         'called_at',[m
+         'completed_at',[m
+[36m@@ -35,4 +36,4 @@[m [mpublic function appointment()[m
+     {[m
+         return $this->belongsTo(Appointment::class);[m
+     }[m
+[31m-}[m
+\ No newline at end of file[m
+[32m+[m[32m}[m
+[1mdiff --git a/app/Models/User.php b/app/Models/User.php[m
+[1mindex fd15aad..59d8917 100644[m
+[1m--- a/app/Models/User.php[m
+[1m+++ b/app/Models/User.php[m
+[36m@@ -5,6 +5,7 @@[m
+ // use Illuminate\Contracts\Auth\MustVerifyEmail;[m
+ use Database\Factories\UserFactory;[m
+ use Illuminate\Database\Eloquent\Factories\HasFactory;[m
+[32m+[m[32muse Illuminate\Database\Eloquent\Relations\HasMany;[m
+ use Illuminate\Foundation\Auth\User as Authenticatable;[m
+ use Illuminate\Notifications\Notifiable;[m
+ [m
+[36m@@ -50,38 +51,58 @@[m [mprotected function casts(): array[m
+     }[m
+ [m
+     /**[m
+[31m- * Get the target dashboard route name based on the user's role.[m
+[31m- */[m
+[31m-public function getDashboardRouteName(): string[m
+[31m-{[m
+[31m-    return match ($this->role) {[m
+[31m-        'doctor' => 'doctor.dashboard',[m
+[31m-        default  => 'patient.dashboard',[m
+[31m-    };[m
+[31m-}[m
+[32m+[m[32m     * Get the target dashboard route name based on the user's role.[m
+[32m+[m[32m     */[m
+[32m+[m[32m    public function getDashboardRouteName(): string[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return match ($this->role) {[m
+[32m+[m[32m            'doctor' => 'doctor.dashboard',[m
+[32m+[m[32m            'administrator', 'admin' => 'admin.dashboard',[m
+[32m+[m[32m            default => 'patient.dashboard',[m
+[32m+[m[32m        };[m
+[32m+[m[32m    }[m
+ [m
+[31m-// Patient's appointments[m
+[31m-public function appointments()[m
+[31m-{[m
+[31m-    return $this->hasMany(Appointment::class, 'patient_id');[m
+[31m-}[m
+[32m+[m[32m    public function packageRegistrations(): HasMany[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(UserPackage::class, 'patient_id');[m
+[32m+[m[32m    }[m
+ [m
+[31m-// Doctor's assigned appointments[m
+[31m-public function doctorAppointments()[m
+[31m-{[m
+[31m-    return $this->hasMany(Appointment::class, 'doctor_id');[m
+[31m-}[m
+[32m+[m[32m    public function healthConnectNotifications(): HasMany[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(SystemNotification::class, 'user_id');[m
+[32m+[m[32m    }[m
+ [m
+[31m-// Doctor's weekly schedule[m
+[31m-public function schedules()[m
+[31m-{[m
+[31m-    return $this->hasMany(Schedule::class, 'doctor_id');[m
+[31m-}[m
+[32m+[m[32m    public function wellnessLogs(): HasMany[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(PatientWellnessLog::class, 'user_id');[m
+[32m+[m[32m    }[m
+ [m
+[31m-// Patient's queue tickets[m
+[31m-public function queues()[m
+[31m-{[m
+[31m-    return $this->hasMany(Queue::class, 'patient_id');[m
+[31m-}[m
+[32m+[m[32m    public function healthTargets(): HasMany[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(HealthTarget::class, 'user_id');[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // Patient's appointments[m
+[32m+[m[32m    public function appointments()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(Appointment::class, 'patient_id');[m
+[32m+[m[32m    }[m
+ [m
+[32m+[m[32m    // Doctor's assigned appointments[m
+[32m+[m[32m    public function doctorAppointments()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(Appointment::class, 'doctor_id');[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // Doctor's weekly schedule[m
+[32m+[m[32m    public function schedules()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(Schedule::class, 'doctor_id');[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // Patient's queue tickets[m
+[32m+[m[32m    public function queues()[m
+[32m+[m[32m    {[m
+[32m+[m[32m        return $this->hasMany(Queue::class, 'patient_id');[m
+[32m+[m[32m    }[m
+ }[m
+[1mdiff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php[m
+[1mindex 452e6b6..f3fd7b7 100644[m
+[1m--- a/app/Providers/AppServiceProvider.php[m
+[1m+++ b/app/Providers/AppServiceProvider.php[m
+[36m@@ -2,6 +2,14 @@[m
+ [m
+ namespace App\Providers;[m
+ [m
+[32m+[m[32muse App\Models\HealthcarePackage;[m
+[32m+[m[32muse App\Models\HealthTarget;[m
+[32m+[m[32muse App\Models\PatientWellnessLog;[m
+[32m+[m[32muse App\Models\UserPackage;[m
+[32m+[m[32muse App\Observers\HealthcarePackageObserver;[m
+[32m+[m[32muse App\Observers\HealthTargetObserver;[m
+[32m+[m[32muse App\Observers\PatientWellnessLogObserver;[m
+[32m+[m[32muse App\Observers\UserPackageObserver;[m
+ use Illuminate\Support\ServiceProvider;[m
+ [m
+ class AppServiceProvider extends ServiceProvider[m
+[36m@@ -19,6 +27,9 @@[m [mpublic function register(): void[m
+      */[m
+     public function boot(): void[m
+     {[m
+[31m-        //[m
+[32m+[m[32m        HealthcarePackage::observe(HealthcarePackageObserver::class);[m
+[32m+[m[32m        HealthTarget::observe(HealthTargetObserver::class);[m
+[32m+[m[32m        PatientWellnessLog::observe(PatientWellnessLogObserver::class);[m
+[32m+[m[32m        UserPackage::observe(UserPackageObserver::class);[m
+     }[m
+ }[m
+[1mdiff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php[m
+[1mindex 3279dba..07677a9 100644[m
+[1m--- a/database/seeders/DatabaseSeeder.php[m
+[1m+++ b/database/seeders/DatabaseSeeder.php[m
+[36m@@ -2,8 +2,8 @@[m
+ [m
+ namespace Database\Seeders;[m
+ [m
+[31m-use App\Models\User;[m
+ use App\Models\Schedule;[m
+[32m+[m[32muse App\Models\User;[m
+ use Illuminate\Database\Seeder;[m
+ use Illuminate\Support\Facades\Hash;[m
+ [m
+[36m@@ -11,6 +11,8 @@[m [mclass DatabaseSeeder extends Seeder[m
+ {[m
+     public function run(): void[m
+     {[m
+[32m+[m[32m        $this->call(Member4ModuleSeeder::class);[m
+[32m+[m
+         // 1. Create Patient Account FIRST[m
+         User::updateOrCreate([m
+             ['email' => 'patient@healthconnect.com'],[m
+[36m@@ -46,5 +48,6 @@[m [mpublic function run(): void[m
+                 ][m
+             );[m
+         }[m
+[32m+[m
+     }[m
+[31m-}[m
+\ No newline at end of file[m
+[32m+[m[32m}[m
+[1mdiff --git a/phpunit.xml b/phpunit.xml[m
+[1mindex e7f0a48..66a74cb 100644[m
+[1m--- a/phpunit.xml[m
+[1m+++ b/phpunit.xml[m
+[36m@@ -19,6 +19,8 @@[m
+     </source>[m
+     <php>[m
+         <env name="APP_ENV" value="testing"/>[m
+[32m+[m[32m        <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>[m
+[32m+[m[32m        <env name="APP_URL" value="http://localhost"/>[m
+         <env name="APP_MAINTENANCE_DRIVER" value="file"/>[m
+         <env name="BCRYPT_ROUNDS" value="4"/>[m
+         <env name="BROADCAST_CONNECTION" value="null"/>[m
+[1mdiff --git a/resources/js/echo.js b/resources/js/echo.js[m
+[1mindex 9349afa..7c95e03 100644[m
+[1m--- a/resources/js/echo.js[m
+[1m+++ b/resources/js/echo.js[m
+[36m@@ -3,12 +3,16 @@[m [mimport Echo from 'laravel-echo';[m
+ import Pusher from 'pusher-js';[m
+ window.Pusher = Pusher;[m
+ [m
+[31m-window.Echo = new Echo({[m
+[31m-    broadcaster: 'reverb',[m
+[31m-    key: import.meta.env.VITE_REVERB_APP_KEY,[m
+[31m-    wsHost: import.meta.env.VITE_REVERB_HOST,[m
+[31m-    wsPort: import.meta.env.VITE_REVERB_PORT ?? 80,[m
+[31m-    wssPort: import.meta.env.VITE_REVERB_PORT ?? 443,[m
+[31m-    forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',[m
+[31m-    enabledTransports: ['ws', 'wss'],[m
+[31m-});[m
+[32m+[m[32mconst reverbKey = import.meta.env.VITE_REVERB_APP_KEY;[m
+[32m+[m
+[32m+[m[32mif (reverbKey) {[m
+[32m+[m[32m    window.Echo = new Echo({[m
+[32m+[m[32m        broadcaster: 'reverb',[m
+[32m+[m[32m        key: reverbKey,[m
+[32m+[m[32m        wsHost: import.meta.env.VITE_REVERB_HOST,[m
+[32m+[m[32m        wsPort: import.meta.env.VITE_REVERB_PORT ?? 80,[m
+[32m+[m[32m        wssPort: import.meta.env.VITE_REVERB_PORT ?? 443,[m
+[32m+[m[32m        forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',[m
+[32m+[m[32m        enabledTransports: ['ws', 'wss'],[m
+[32m+[m[32m    });[m
+[32m+[m[32m}[m
+[1mdiff --git a/resources/views/layouts/navigation.blade.php b/resources/views/layouts/navigation.blade.php[m
+[1mindex 8cfb86b..43212b2 100644[m
+[1m--- a/resources/views/layouts/navigation.blade.php[m
+[1m+++ b/resources/views/layouts/navigation.blade.php[m
+[36m@@ -1,67 +1,84 @@[m
+[31m-<nav x-data="{ open: false }" class="bg-white border-b border-gray-100">[m
+[31m-    <!-- Primary Navigation Menu -->[m
+[31m-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">[m
+[31m-        <div class="flex justify-between h-16">[m
+[31m-            <div class="flex">[m
+[31m-                <!-- Logo -->[m
+[31m-                <div class="shrink-0 flex items-center">[m
+[31m-                    <a href="{{ route('dashboard') }}">[m
+[31m-                        <x-application-logo class="block h-9 w-auto fill-current text-gray-800" />[m
+[32m+[m[32m@php[m
+[32m+[m[32m    $currentUser = Auth::user();[m
+[32m+[m[32m    $isPatient = $currentUser->role === 'patient';[m
+[32m+[m[32m    $isAdministrator = in_array($currentUser->role, ['administrator', 'admin'], true);[m
+[32m+[m[32m    $unreadNotificationCount = $currentUser->healthConnectNotifications()->where('status', 'unread')->count();[m
+[32m+[m[32m@endphp[m
+[32m+[m
+[32m+[m[32m<nav x-data="{ open: false }" class="border-b border-slate-200 bg-white">[m
+[32m+[m[32m    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">[m
+[32m+[m[32m        <div class="flex h-16 justify-between">[m
+[32m+[m[32m            <div class="flex min-w-0">[m
+[32m+[m[32m                <div class="flex shrink-0 items-center">[m
+[32m+[m[32m                    <a href="{{ route('dashboard') }}" aria-label="HealthConnect dashboard">[m
+[32m+[m[32m                        <x-application-logo class="block h-9 w-auto fill-current text-teal-700" />[m
+                     </a>[m
+                 </div>[m
+ [m
+[31m-                <!-- Navigation Links -->[m
+[31m-                <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">[m
+[31m-                    <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard') || request()->routeIs('patient.dashboard') || request()->routeIs('doctor.dashboard')">[m
+[32m+[m[32m                <div class="hidden items-center gap-7 sm:ms-8 sm:flex">[m
+[32m+[m[32m                    <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard', 'patient.dashboard', 'doctor.dashboard', 'admin.dashboard')">[m
+                         {{ __('Dashboard') }}[m
+                     </x-nav-link>[m
+ [m
+[31m-                    <!-- Live Queue Board Link (Accessible to All Users) -->[m
+[31m-                    <x-nav-link :href="url('/queue-board')" target="_blank">[m
+[31m-                        📺 {{ __('Live Queue Display') }}[m
+[31m-                    </x-nav-link>[m
+[32m+[m[32m                    @if($isPatient)[m
+[32m+[m[32m                        <x-nav-link :href="route('patient.packages.index')" :active="request()->routeIs('patient.packages.*')">[m
+[32m+[m[32m                            {{ __('Packages') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                        <x-nav-link :href="route('patient.wellness.index')" :active="request()->routeIs('patient.wellness.*')">[m
+[32m+[m[32m                            {{ __('Wellness Logs') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                        <x-nav-link :href="route('patient.targets.index')" :active="request()->routeIs('patient.targets.*')">[m
+[32m+[m[32m                            {{ __('Targets') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                        <x-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.*')">[m
+[32m+[m[32m                            {{ __('Check-In') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                    @endif[m
+ [m
+[31m-                    <!-- NEW: Digital Check-In Navigation Link -->[m
+[31m-    <x-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.*')">[m
+[31m-        📲 {{ __('Digital Check-In') }}[m
+[31m-</x-nav-link>[m
+[32m+[m[32m                    @if($isAdministrator)[m
+[32m+[m[32m                        <x-nav-link :href="route('admin.packages.index')" :active="request()->routeIs('admin.packages.*')">[m
+[32m+[m[32m                            {{ __('Manage Packages') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                        <x-nav-link :href="route('admin.announcements.create')" :active="request()->routeIs('admin.announcements.*')">[m
+[32m+[m[32m                            {{ __('Announcements') }}[m
+[32m+[m[32m                        </x-nav-link>[m
+[32m+[m[32m                    @endif[m
+ [m
+[31m-                    <!-- Analytics Link (Hidden from Patients) -->[m
+[31m-                    @if(Auth::user()->role !== 'patient')[m
+[32m+[m[32m                    @if(!$isPatient)[m
+                         <x-nav-link :href="route('analytics.index')" :active="request()->routeIs('analytics.index')">[m
+[31m-                            📊 {{ __('Analytics') }}[m
+[32m+[m[32m                            {{ __('Analytics') }}[m
+                         </x-nav-link>[m
+                     @endif[m
+[32m+[m
+[32m+[m[32m                    <x-nav-link :href="route('notifications.index')" :active="request()->routeIs('notifications.*')">[m
+[32m+[m[32m                        {{ __('Notifications') }}[m
+[32m+[m[32m                        @if($unreadNotificationCount > 0)[m
+[32m+[m[32m                            <span class="ms-2 rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">{{ $unreadNotificationCount }}</span>[m
+[32m+[m[32m                        @endif[m
+[32m+[m[32m                    </x-nav-link>[m
+[32m+[m
+[32m+[m[32m                    <x-nav-link :href="route('queue.display')" target="_blank">[m
+[32m+[m[32m                        {{ __('Live Queue') }}[m
+[32m+[m[32m                    </x-nav-link>[m
+                 </div>[m
+             </div>[m
+ [m
+[31m-            <!-- Settings Dropdown -->[m
+[31m-            <div class="hidden sm:flex sm:items-center sm:ms-6">[m
+[32m+[m[32m            <div class="hidden sm:ms-6 sm:flex sm:items-center">[m
+                 <x-dropdown align="right" width="48">[m
+                     <x-slot name="trigger">[m
+[31m-                        <button class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150">[m
+[31m-                            <div>{{ Auth::user()->name }}</div>[m
+[31m-[m
+[31m-                            <div class="ms-1">[m
+[31m-                                <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">[m
+[31m-                                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />[m
+[31m-                                </svg>[m
+[31m-                            </div>[m
+[32m+[m[32m                        <button class="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-slate-500 transition hover:text-slate-700 focus:outline-none">[m
+[32m+[m[32m                            <span>{{ $currentUser->name }}</span>[m
+[32m+[m[32m                            <svg class="ms-1 h-4 w-4 fill-current" viewBox="0 0 20 20" aria-hidden="true">[m
+[32m+[m[32m                                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />[m
+[32m+[m[32m                            </svg>[m
+                         </button>[m
+                     </x-slot>[m
+ [m
+                     <x-slot name="content">[m
+[31m-                        <x-dropdown-link :href="route('profile.edit')">[m
+[31m-                            {{ __('Profile') }}[m
+[31m-                        </x-dropdown-link>[m
+[31m-[m
+[31m-                        <!-- Authentication -->[m
+[32m+[m[32m                        <x-dropdown-link :href="route('profile.edit')">{{ __('Profile') }}</x-dropdown-link>[m
+                         <form method="POST" action="{{ route('logout') }}">[m
+                             @csrf[m
+[31m-[m
+[31m-                            <x-dropdown-link :href="route('logout')"[m
+[31m-                                    onclick="event.preventDefault();[m
+[31m-                                                this.closest('form').submit();">[m
+[32m+[m[32m                            <x-dropdown-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();">[m
+                                 {{ __('Log Out') }}[m
+                             </x-dropdown-link>[m
+                         </form>[m
+[36m@@ -69,61 +86,55 @@[m
+                 </x-dropdown>[m
+             </div>[m
+ [m
+[31m-            <!-- Hamburger -->[m
+             <div class="-me-2 flex items-center sm:hidden">[m
+[31m-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">[m
+[31m-                    <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">[m
+[31m-                        <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />[m
+[31m-                        <path :class="{'inline-flex': open, 'hidden': ! open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />[m
+[32m+[m[32m                <button @click="open = ! open" class="inline-flex items-center justify-center rounded-md p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none" aria-label="Open navigation">[m
+[32m+[m[32m                    <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">[m
+[32m+[m[32m                        <path :class="{'hidden': open, 'inline-flex': !open}" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />[m
+[32m+[m[32m                        <path :class="{'inline-flex': open, 'hidden': !open}" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />[m
+                     </svg>[m
+                 </button>[m
+             </div>[m
+         </div>[m
+     </div>[m
+ [m
+[31m-    <!-- Responsive Navigation Menu (Mobile) -->[m
+[31m-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">[m
+[31m-        <div class="pt-2 pb-3 space-y-1">[m
+[31m-            <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">[m
+[31m-                {{ __('Dashboard') }}[m
+[31m-            </x-responsive-nav-link>[m
+[32m+[m[32m    <div :class="{'block': open, 'hidden': !open}" class="hidden sm:hidden">[m
+[32m+[m[32m        <div class="space-y-1 pb-3 pt-2">[m
+[32m+[m[32m            <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard', 'patient.dashboard', 'doctor.dashboard', 'admin.dashboard')">{{ __('Dashboard') }}</x-responsive-nav-link>[m
+ [m
+[31m-            <!-- Live Queue Board Link (Mobile) -->[m
+[31m-            <x-responsive-nav-link :href="url('/queue-board')" target="_blank">[m
+[31m-                📺 {{ __('Live Queue Display') }}[m
+[31m-            </x-responsive-nav-link>[m
+[32m+[m[32m            @if($isPatient)[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('patient.packages.index')" :active="request()->routeIs('patient.packages.*')">{{ __('Healthcare Packages') }}</x-responsive-nav-link>[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('patient.wellness.index')" :active="request()->routeIs('patient.wellness.*')">{{ __('Wellness Logs') }}</x-responsive-nav-link>[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('patient.targets.index')" :active="request()->routeIs('patient.targets.*')">{{ __('Wellness Targets') }}</x-responsive-nav-link>[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.*')">{{ __('Digital Check-In') }}</x-responsive-nav-link>[m
+[32m+[m[32m            @endif[m
+[32m+[m
+[32m+[m[32m            @if($isAdministrator)[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('admin.packages.index')" :active="request()->routeIs('admin.packages.*')">{{ __('Manage Packages') }}</x-responsive-nav-link>[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('admin.announcements.create')" :active="request()->routeIs('admin.announcements.*')">{{ __('Announcements') }}</x-responsive-nav-link>[m
+[32m+[m[32m            @endif[m
+ [m
+[31m-            <!-- Analytics Link for Mobile (Hidden from Patients) -->[m
+[31m-            @if(Auth::user()->role !== 'patient')[m
+[31m-                <x-responsive-nav-link :href="route('analytics.index')" :active="request()->routeIs('analytics.index')">[m
+[31m-                    📊 {{ __('Analytics') }}[m
+[31m-                </x-responsive-nav-link>[m
+[32m+[m[32m            @if(!$isPatient)[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('analytics.index')" :active="request()->routeIs('analytics.index')">{{ __('Analytics') }}</x-responsive-nav-link>[m
+             @endif[m
+[32m+[m
+[32m+[m[32m            <x-responsive-nav-link :href="route('notifications.index')" :active="request()->routeIs('notifications.*')">[m
+[32m+[m[32m                {{ __('Notifications') }}@if($unreadNotificationCount > 0) ({{ $unreadNotificationCount }})@endif[m
+[32m+[m[32m            </x-responsive-nav-link>[m
+[32m+[m[32m            <x-responsive-nav-link :href="route('queue.display')" target="_blank">{{ __('Live Queue Display') }}</x-responsive-nav-link>[m
+         </div>[m
+ [m
+[31m-        <!-- Responsive Settings Options -->[m
+[31m-        <div class="pt-4 pb-1 border-t border-gray-200">[m
+[32m+[m[32m        <div class="border-t border-slate-200 pb-1 pt-4">[m
+             <div class="px-4">[m
+[31m-                <div class="font-medium text-base text-gray-800">{{ Auth::user()->name }}</div>[m
+[31m-                <div class="font-medium text-sm text-gray-500">{{ Auth::user()->email }}</div>[m
+[32m+[m[32m                <div class="text-base font-medium text-slate-800">{{ $currentUser->name }}</div>[m
+[32m+[m[32m                <div class="text-sm font-medium text-slate-500">{{ $currentUser->email }}</div>[m
+             </div>[m
+[31m-[m
+             <div class="mt-3 space-y-1">[m
+[31m-                <x-responsive-nav-link :href="route('profile.edit')">[m
+[31m-                    {{ __('Profile') }}[m
+[31m-                </x-responsive-nav-link>[m
+[31m-[m
+[31m-                <!-- Authentication -->[m
+[32m+[m[32m                <x-responsive-nav-link :href="route('profile.edit')">{{ __('Profile') }}</x-responsive-nav-link>[m
+                 <form method="POST" action="{{ route('logout') }}">[m
+                     @csrf[m
+[31m-[m
+[31m-                    <x-responsive-nav-link :href="route('logout')"[m
+[31m-                            onclick="event.preventDefault();[m
+[31m-                                        this.closest('form').submit();">[m
+[31m-                        {{ __('Log Out') }}[m
+[31m-                    </x-responsive-nav-link>[m
+[32m+[m[32m                    <x-responsive-nav-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();">{{ __('Log Out') }}</x-responsive-nav-link>[m
+                 </form>[m
+             </div>[m
+         </div>[m
+     </div>[m
+[31m-</nav>[m
+\ No newline at end of file[m
+[32m+[m[32m</nav>[m
+[1mdiff --git a/routes/web.php b/routes/web.php[m
+[1mindex 5bbc172..5a6c953 100644[m
+[1m--- a/routes/web.php[m
+[1m+++ b/routes/web.php[m
+[36m@@ -1,12 +1,19 @@[m
+ <?php[m
+ [m
+[31m-use App\Http\Controllers\ProfileController;[m
+[31m-use Illuminate\Support\Facades\Route;[m
+[32m+[m[32muse App\Http\Controllers\Admin\AnnouncementController;[m
+[32m+[m[32muse App\Http\Controllers\Admin\DashboardController as AdminDashboardController;[m
+[32m+[m[32muse App\Http\Controllers\Admin\HealthcarePackageController as AdminHealthcarePackageController;[m
+[32m+[m[32muse App\Http\Controllers\AnalyticsController;[m
+ use App\Http\Controllers\AppointmentController;[m
+ use App\Http\Controllers\DoctorController;[m
+[31m-use App\Http\Controllers\QueueDisplayController;[m
+[31m-use App\Http\Controllers\AnalyticsController;[m
+[32m+[m[32muse App\Http\Controllers\HealthcarePackageController;[m
+[32m+[m[32muse App\Http\Controllers\HealthTargetController;[m
+[32m+[m[32muse App\Http\Controllers\NotificationController;[m
+[32m+[m[32muse App\Http\Controllers\PatientWellnessLogController;[m
+ use App\Http\Controllers\PatientCheckInController;[m
+[32m+[m[32muse App\Http\Controllers\ProfileController;[m
+[32m+[m[32muse App\Http\Controllers\QueueDisplayController;[m
+[32m+[m[32muse Illuminate\Support\Facades\Route;[m
+ [m
+ Route::get('/', function () {[m
+     return view('welcome');[m
+[36m@@ -25,6 +32,13 @@[m
+     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');[m
+     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');[m
+ [m
+[32m+[m[32m    // Notifications shared by patients, doctors, and administrators.[m
+[32m+[m[32m    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');[m
+[32m+[m[32m    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');[m
+[32m+[m[32m    Route::get('/notifications/{systemNotification}', [NotificationController::class, 'show'])->name('notifications.show');[m
+[32m+[m[32m    Route::patch('/notifications/{systemNotification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');[m
+[32m+[m[32m    Route::delete('/notifications/{systemNotification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');[m
+[32m+[m
+     // 🏥 Patient Portal[m
+     Route::middleware(['role:patient'])->prefix('patient')->name('patient.')->group(function () {[m
+         Route::get('/dashboard', [AppointmentController::class, 'index'])->name('dashboard');[m
+[36m@@ -36,6 +50,21 @@[m
+         // 📲 Patient Check-In Engine Routes[m
+         Route::get('/checkin', [PatientCheckInController::class, 'index'])->name('checkin.index');[m
+         Route::post('/checkin/{appointment}', [PatientCheckInController::class, 'checkIn'])->name('checkin.process');[m
+[32m+[m
+[32m+[m[32m        // Healthcare package catalogue and registration.[m
+[32m+[m[32m        Route::get('/packages', [HealthcarePackageController::class, 'index'])->name('packages.index');[m
+[32m+[m[32m        Route::get('/packages/{healthcarePackage}', [HealthcarePackageController::class, 'show'])->name('packages.show');[m
+[32m+[m[32m        Route::post('/packages/{healthcarePackage}/register', [HealthcarePackageController::class, 'register'])->name('packages.register');[m
+[32m+[m
+[32m+[m[32m        // Personal wellness tracking. These records are separate from medical records.[m
+[32m+[m[32m        Route::resource('wellness', PatientWellnessLogController::class)[m
+[32m+[m[32m            ->parameters(['wellness' => 'patientWellnessLog'])[m
+[32m+[m[32m            ->except(['show']);[m
+[32m+[m
+[32m+[m[32m        Route::patch('/targets/{healthTarget}/cancel', [HealthTargetController::class, 'cancel'])->name('targets.cancel');[m
+[32m+[m[32m        Route::resource('targets', HealthTargetController::class)[m
+[32m+[m[32m            ->parameters(['targets' => 'healthTarget'])[m
+[32m+[m[32m            ->except(['destroy']);[m
+     });[m
+ [m
+     // 👨‍⚕️ Doctor Portal[m
+[36m@@ -44,7 +73,7 @@[m
+         Route::post('/queue/call-next', [DoctorController::class, 'callNext'])->name('queue.callNext');[m
+         Route::post('/queue/{queue}/complete', [DoctorController::class, 'complete'])->name('queue.complete');[m
+         Route::post('/queue/{queue}/skip', [DoctorController::class, 'skip'])->name('queue.skip');[m
+[31m-        [m
+[32m+[m
+         // Doctor availability toggle route[m
+         Route::post('/toggle-availability', [DoctorController::class, 'toggleAvailability'])->name('toggle-availability');[m
+ [m
+[36m@@ -60,10 +89,22 @@[m
+     // 📊 Clinic Analytics Dashboard[m
+     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');[m
+ [m
+[32m+[m[32m    // Administrator package and announcement management.[m
+[32m+[m[32m    Route::middleware(['role:administrator,admin'])->prefix('admin')->name('admin.')->group(function () {[m
+[32m+[m[32m        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');[m
+[32m+[m[32m        Route::resource('packages', AdminHealthcarePackageController::class)[m
+[32m+[m[32m            ->parameters(['packages' => 'healthcarePackage'])[m
+[32m+[m[32m            ->except(['show', 'destroy']);[m
+[32m+[m[32m        Route::patch('/packages/{healthcarePackage}/deactivate', [AdminHealthcarePackageController::class, 'deactivate'])[m
+[32m+[m[32m            ->name('packages.deactivate');[m
+[32m+[m[32m        Route::get('/announcements/create', [AnnouncementController::class, 'create'])->name('announcements.create');[m
+[32m+[m[32m        Route::post('/announcements', [AnnouncementController::class, 'store'])->name('announcements.store');[m
+[32m+[m[32m    });[m
+[32m+[m
+ });[m
+ [m
+ // 📺 Public Clinic Display Board (No Auth Required)[m
+ Route::get('/queue-board', [QueueDisplayController::class, 'index'])->name('queue.display');[m
+ Route::get('/queue-board/data', [QueueDisplayController::class, 'getLiveData'])->name('queue.display.data');[m
+ [m
+[31m-require __DIR__.'/auth.php';[m
+\ No newline at end of file[m
+[32m+[m[32mrequire __DIR__.'/auth.php';[m

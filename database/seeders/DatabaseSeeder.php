@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use App\Models\Schedule;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -11,6 +11,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(Member4ModuleSeeder::class);
+
         // 1. Create Patient Account FIRST
         User::updateOrCreate(
             ['email' => 'patient@healthconnect.com'],
@@ -46,5 +48,6 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
     }
 }
