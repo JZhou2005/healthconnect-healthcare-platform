@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
             $table->foreignId('slot_id')->constrained('medical_provider_slots')->onDelete('cascade');
             $table->enum('booking_type', ['In-Person', 'Telehealth']);
-            $table->enum('status', ['Scheduled', 'Rescheduled', 'Cancelled', 'Completed'])->default('Scheduled');
+            $table->string('status')->default('scheduled');
             $table->text('reason')->nullable();
             $table->timestamps();
         });

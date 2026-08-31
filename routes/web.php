@@ -5,6 +5,23 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ClinicalEncounterController;
 use App\Http\Controllers\PrescriptionOrderController;
 
+// Member 1 Controllers
+use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\DoctorController;
+use App\Http\Controllers\PatientCheckInController;
+use App\Http\Controllers\QueueDisplayController;
+use App\Http\Controllers\AnalyticsController;
+
+// Member 2 Controllers
+use App\Http\Controllers\SlotController;
+use App\Http\Controllers\AppointmentBookingController;
+use App\Http\Controllers\Admin\AdminBookingAuditController;
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('/appointments/{id}/reschedule', [AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
+    Route::patch('/appointments/{id}/reschedule', [AppointmentController::class, 'updateReschedule'])->name('appointments.updateReschedule');
+});
+
 // Extra custom actions for Prescriptions
 Route::patch('/prescriptions/{id}/status', [PrescriptionOrderController::class, 'updateStatus'])->name('prescriptions.updateStatus');
 
@@ -19,22 +36,13 @@ Route::resource('prescriptions', PrescriptionOrderController::class);
 Route::get('/patient/ehr', [ClinicalEncounterController::class, 'patientEhrIndex'])->name('ehr.index');
 Route::get('/admin/audit-logs', [ClinicalEncounterController::class, 'adminAuditIndex'])->name('audit.index');
 
-// Member 1 Controllers
-use App\Http\Controllers\AppointmentController;
-use App\Http\Controllers\DoctorController;
-use App\Http\Controllers\PatientCheckInController;
-use App\Http\Controllers\QueueDisplayController;
-use App\Http\Controllers\AnalyticsController;
-
-// Member 2 Controllers
-use App\Http\Controllers\SlotController;
-use App\Http\Controllers\AppointmentBookingController;
 
 /*
 |--------------------------------------------------------------------------
 | Public Routes
 |--------------------------------------------------------------------------
 */
+Route::put('/slots/{slot}', [SlotController::class, 'update'])->name('slots.update');
 
 // Root URL redirects directly to Login
 Route::get('/', function () {
@@ -66,6 +74,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Member 1: Clinic Analytics Dashboard
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
 
+    // Shared JSON Calendar Feed (Accessible by Patients, Doctors, and Admins)
+    Route::get('/api/calendar-events', [AdminBookingAuditController::class, 'calendarEvents'])->name('api.calendar.events');
+
     /*
     |--------------------------------------------------------------------------
     | Doctor-Only Routes (Role: doctor)
@@ -95,7 +106,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['role:patient'])->group(function () {
         // Member 1: Patient Dashboard & Walk-In Queue Entry
         Route::get('/patient/dashboard', [AppointmentController::class, 'index'])->name('patient.dashboard');
-        Route::get('/patient/appointments/create', [AppointmentController::class, 'create'])->name('patient.appointments.create');
         Route::post('/patient/appointments', [AppointmentController::class, 'store'])->name('patient.appointments.store');
 
         // Member 1: Patient Digital Check-In Engine
@@ -103,10 +113,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/patient/checkin/{appointment}', [PatientCheckInController::class, 'checkIn'])->name('patient.checkin.process');
 
         // Member 2: Advance Slot Booking & Management
-        Route::get('/my-bookings', [AppointmentBookingController::class, 'index'])->name('appointments.index');
+        Route::get('/my-bookings', [AppointmentController::class, 'index'])->name('appointments.index');
         Route::get('/appointments/create', [AppointmentBookingController::class, 'create'])->name('appointments.create');
-        Route::post('/appointments/book', [AppointmentBookingController::class, 'store'])->name('appointments.store');
-        Route::patch('/appointments/{id}/cancel', [AppointmentBookingController::class, 'cancel'])->name('appointments.cancel');
+        Route::post('/appointments/store', [AppointmentBookingController::class, 'store'])->name('appointments.store');
+        Route::post('/appointments/book', [AppointmentBookingController::class, 'store']);
+        Route::post('/appointments/{id}/cancel', [AppointmentBookingController::class, 'cancel'])->name('appointments.cancel');
+        Route::patch('/appointments/{id}/cancel', [AppointmentBookingController::class, 'cancel']);
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin-Only Routes (Role: admin)
+    |--------------------------------------------------------------------------
+    */
+    Route::middleware(['role:admin'])->group(function () {
+        // Member 2: Admin Global Booking Audit Log
+        Route::get('/admin/bookings/audit', [AdminBookingAuditController::class, 'index'])->name('admin.bookings.audit');
+        Route::patch('/admin/bookings/{id}/status', [AdminBookingAuditController::class, 'updateStatus'])->name('admin.bookings.updateStatus');
     });
 
 });

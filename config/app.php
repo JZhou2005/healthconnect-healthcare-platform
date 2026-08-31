@@ -94,7 +94,8 @@ return [
     | are secure. You should do this prior to deploying the application.
     |
     */
-
+    'timezone' => 'Asia/Kuala_Lumpur', // Or your local timezone string
+    
     'cipher' => 'AES-256-CBC',
 
     'key' => env('APP_KEY'),

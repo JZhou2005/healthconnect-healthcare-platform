@@ -47,20 +47,31 @@
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm text-slate-700">
                             @forelse($appointments ?? $bookings ?? [] as $booking)
+                            @php
+                                $startDateTime = (!empty($booking->appointment_date) && !empty($booking->appointment_time))
+                                    ? \Carbon\Carbon::parse($booking->appointment_date . ' ' . $booking->appointment_time)
+                                    : \Carbon\Carbon::parse($booking->start_time ?? $booking->created_at);
+                                    
+                                $endTimeRaw = $booking->end_time ?? $booking->slot->end_time ?? null;
+                            @endphp
                             <tr class="hover:bg-slate-50 transition-colors">
                                 <td class="py-4 px-6 font-bold text-slate-900">
                                     #{{ $booking->id }}
                                 </td>
                                 <td class="py-4 px-6">
                                     <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-100 text-cyan-800 border border-cyan-200">
-                                        {{ $booking->slot->department ?? $booking->department ?? 'General' }}
+                                        {{ $booking->doctor->department ?? $booking->department ?? 'General Practice' }}
                                     </span>
                                 </td>
                                 <td class="py-4 px-6 font-medium text-slate-800">
-                                    {{ \Carbon\Carbon::parse($booking->slot->start_time ?? $booking->start_time)->format('M d, Y - h:i A') }}
+                                    {{ $startDateTime->format('M d, Y - h:i A') }}
                                 </td>
                                 <td class="py-4 px-6 text-slate-600">
-                                    {{ \Carbon\Carbon::parse($booking->slot->end_time ?? $booking->end_time)->format('h:i A') }}
+                                    @if($endTimeRaw)
+                                        {{ \Carbon\Carbon::parse($endTimeRaw)->format('h:i A') }}
+                                    @else
+                                        {{ $startDateTime->copy()->addMinutes(30)->format('h:i A') }}
+                                    @endif
                                 </td>
                                 <td class="py-4 px-6">
                                     @if(strtolower($booking->status) === 'cancelled')
@@ -69,12 +80,16 @@
                                         </span>
                                     @else
                                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
-                                            Scheduled
+                                            {{ ucfirst($booking->status) }}
                                         </span>
                                     @endif
                                 </td>
-                                <td class="py-4 px-6 text-right">
+                                <td class="py-4 px-6 text-right space-x-2">
                                     @if(strtolower($booking->status) !== 'cancelled')
+                                        <a href="{{ route('appointments.reschedule', $booking->id) }}" class="inline-block py-1.5 px-3 border border-amber-300 text-amber-700 hover:bg-amber-500 hover:text-white font-semibold text-xs rounded-lg transition-all">
+                                            Reschedule
+                                        </a>
+
                                         <form action="{{ route('appointments.cancel', $booking->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Are you sure you want to cancel this booking?');">
                                             @csrf
                                             @method('PATCH')

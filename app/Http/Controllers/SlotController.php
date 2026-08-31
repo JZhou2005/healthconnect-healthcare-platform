@@ -36,8 +36,8 @@ class SlotController extends Controller
             'duration'   => 'nullable|integer|min:5|max:120',
         ]);
 
-        $user      = auth()->user();
-        $doctorId  = $user->id ?? 1;
+        $user       = auth()->user();
+        $doctorId   = $user->id ?? 1;
         $department = $user->department ?? $request->input('department', 'General Practice');
 
         $startTime = Carbon::parse($request->start_time);
@@ -91,6 +91,53 @@ class SlotController extends Controller
         }
 
         return redirect()->route('slots.index')->with('success', "Successfully generated {$createdCount} slots for {$department} (excluding Lunch & Dinner breaks)!");
+    }
+
+    // Modify an existing unbooked time slot
+    public function update(Request $request, MedicalProviderSlot $slot)
+    {
+        // Block non-doctors
+        if (auth()->check() && auth()->user()->role !== 'doctor') {
+            abort(403, 'Unauthorized access.');
+        }
+
+        // Prevent doctor from editing someone else's slot
+        if ($slot->doctor_id !== auth()->id()) {
+            return redirect()->back()->with('error', 'You can only modify your own slots.');
+        }
+
+        // Prevent modifying if already booked
+        if ($slot->is_booked) {
+            return redirect()->back()->with('error', 'Cannot modify a slot that is already booked by a patient!');
+        }
+
+        $request->validate([
+            'start_time' => 'required|date',
+            'end_time'   => 'required|date|after:start_time',
+        ]);
+
+        $startTime = Carbon::parse($request->start_time);
+        $endTime   = Carbon::parse($request->end_time);
+
+        // Check if new time window overlaps with other existing slots (excluding current slot)
+        $hasOverlap = MedicalProviderSlot::where('doctor_id', auth()->id())
+            ->where('id', '!=', $slot->id)
+            ->where(function ($query) use ($startTime, $endTime) {
+                $query->where('start_time', '<', $endTime->toDateTimeString())
+                      ->where('end_time', '>', $startTime->toDateTimeString());
+            })
+            ->exists();
+
+        if ($hasOverlap) {
+            return redirect()->back()->with('error', 'The updated time window overlaps with another existing slot!');
+        }
+
+        $slot->update([
+            'start_time' => $startTime->toDateTimeString(),
+            'end_time'   => $endTime->toDateTimeString(),
+        ]);
+
+        return redirect()->route('slots.index')->with('success', 'Time slot modified successfully!');
     }
 
     // Delete an unbooked slot

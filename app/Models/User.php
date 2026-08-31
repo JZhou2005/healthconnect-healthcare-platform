@@ -55,11 +55,12 @@ class User extends Authenticatable
  */
 public function getDashboardRouteName(): string
 {
-    if ($this->role === 'doctor' || (method_exists($this, 'hasRole') && $this->hasRole('doctor'))) {
-        return 'doctor.dashboard';
-    }
-
-    return 'patient.dashboard';
+    return match ($this->role) {
+        'admin'   => 'admin.bookings.audit',
+        'doctor'  => 'doctor.dashboard',
+        'patient' => 'patient.dashboard',
+        default   => 'patient.dashboard',
+    };
 }
 
 // Patient's appointments

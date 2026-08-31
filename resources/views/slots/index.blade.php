@@ -32,7 +32,7 @@
                         </div>
                     </div>
 
-                    <!-- Create Slot Primary Action (Triggers Vanilla JS Modal) -->
+                    <!-- Create Slot Primary Action -->
                     <button onclick="toggleSlotModal()" type="button" 
                             class="font-black text-sm px-5 py-3.5 rounded-xl shadow-lg transition-all transform active:scale-95 flex items-center gap-2 cursor-pointer border-0"
                             style="background-color: #10b981; color: #022c22;">
@@ -50,6 +50,18 @@
                 </div>
                 <div class="text-sm font-bold">
                     {{ session('status') ?? session('success') }}
+                </div>
+            </div>
+            @endif
+
+            <!-- Flash Error Alert -->
+            @if(session('error'))
+            <div class="flex items-center gap-3 p-4 rounded-xl border-2 shadow-sm" style="background-color: #fef2f2; border-color: #ef4444; color: #991b1b;">
+                <div class="flex-shrink-0 p-1.5 rounded-lg text-white" style="background-color: #dc2626;">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </div>
+                <div class="text-sm font-bold">
+                    {{ session('error') }}
                 </div>
             </div>
             @endif
@@ -95,7 +107,18 @@
                                         {{ ucfirst($slot->status ?? 'Available') }}
                                     </span>
                                 </td>
-                                <td class="py-4 px-6 text-right">
+                                <td class="py-4 px-6 text-right space-x-2">
+                                    <!-- Edit Button -->
+                                    @if(!$slot->is_booked)
+                                    <button type="button" 
+                                            onclick="openEditModal('{{ $slot->id }}', '{{ \Carbon\Carbon::parse($slot->start_time)->format('Y-m-d\TH:i') }}', '{{ \Carbon\Carbon::parse($slot->end_time)->format('Y-m-d\TH:i') }}')" 
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 border border-blue-300 text-xs font-bold rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-600 hover:text-white transition-all cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                        Edit
+                                    </button>
+                                    @endif
+
+                                    <!-- Delete Button -->
                                     <form action="{{ route('slots.destroy', $slot->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Are you sure you want to delete this time slot?');">
                                         @csrf
                                         @method('DELETE')
@@ -120,13 +143,10 @@
                 </div>
             </div>
 
-            <!-- Create Slot Modal (Vanilla JS Controlled) -->
+            <!-- Create Slot Modal -->
             <div id="slotModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-                
                 <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
-                    
-                    <div class="p-5 px-6 text-white flex items-center justify-between border-b border-slate-800"
-                         style="background-color: #0f172a;">
+                    <div class="p-5 px-6 text-white flex items-center justify-between border-b border-slate-800" style="background-color: #0f172a;">
                         <div class="flex items-center gap-2">
                             <svg class="w-5 h-5" style="color: #34d399;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                             <h3 class="font-black text-lg text-white">Create Available Slot</h3>
@@ -136,54 +156,38 @@
 
                     <form action="{{ route('slots.store') }}" method="POST" class="p-6 space-y-5">
                         @csrf
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Department</label>
+                            <div class="relative">
+                                <input type="text" value="{{ auth()->user()->department ?? 'General Practice' }}" readonly class="w-full px-4 py-3 bg-gray-100 text-gray-800 font-semibold rounded-lg border border-gray-300 focus:outline-none cursor-not-allowed pr-10">
+                                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                </div>
+                            </div>
+                            <input type="hidden" name="department" value="{{ auth()->user()->department ?? 'General Practice' }}">
+                        </div>
 
-                        <!-- Inside <form action="{{ route('slots.store') }}" method="POST"> -->
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Shift Start Time</label>
+                            <input type="datetime-local" name="start_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
+                        </div>
 
-<!-- DEPARTMENT (FIXED TO LOGGED-IN DOCTOR) -->
-<div class="mb-4">
-    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
-        Department
-    </label>
-    
-    <div class="relative">
-        <input type="text" 
-               value="{{ auth()->user()->department ?? 'General Practice' }}" 
-               readonly 
-               class="w-full px-4 py-3 bg-gray-100 text-gray-800 font-semibold rounded-lg border border-gray-300 focus:outline-none cursor-not-allowed pr-10">
-        
-        <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-            </svg>
-        </div>
-    </div>
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Shift End Time</label>
+                            <input type="datetime-local" name="end_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
+                        </div>
 
-    <!-- Hidden Input for Form Submission -->
-    <input type="hidden" name="department" value="{{ auth()->user()->department ?? 'General Practice' }}">
-</div>
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Consultation Duration per Patient</label>
+                            <select name="duration" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
+                                <option value="15" selected>15 Minutes per Slot</option>
+                                <option value="20">20 Minutes per Slot</option>
+                                <option value="30">30 Minutes per Slot</option>
+                                <option value="45">45 Minutes per Slot</option>
+                                <option value="60">60 Minutes per Slot</option>
+                            </select>
+                        </div>
 
-<div>
-    <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Shift Start Time</label>
-    <input type="datetime-local" name="start_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
-</div>
-
-<div>
-    <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Shift End Time</label>
-    <input type="datetime-local" name="end_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
-</div>
-
-<!-- Slot Duration Selector -->
-<div>
-    <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Consultation Duration per Patient</label>
-    <select name="duration" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
-        <option value="15" selected>15 Minutes per Slot</option>
-        <option value="20">20 Minutes per Slot</option>
-        <option value="30">30 Minutes per Slot</option>
-        <option value="45">45 Minutes per Slot</option>
-        <option value="60">60 Minutes per Slot</option>
-    </select>
-</div>
-                    
                         <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
                             <button type="button" onclick="toggleSlotModal()" class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all cursor-pointer">
                                 Cancel
@@ -196,13 +200,67 @@
                 </div>
             </div>
 
+            <!-- Edit Slot Modal -->
+            <div id="editSlotModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+                    <div class="p-5 px-6 text-white flex items-center justify-between border-b border-slate-800" style="background-color: #0f172a;">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            <h3 class="font-black text-lg text-white">Modify Available Slot</h3>
+                        </div>
+                        <button onclick="toggleEditModal()" type="button" class="text-slate-400 hover:text-white text-2xl font-bold leading-none cursor-pointer">&times;</button>
+                    </div>
+
+                    <form id="editSlotForm" action="" method="POST" class="p-6 space-y-5">
+                        @csrf
+                        @method('PUT')
+
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Slot Start Time</label>
+                            <input type="datetime-local" id="edit_start_time" name="start_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-black uppercase tracking-wider text-slate-700 mb-2">Slot End Time</label>
+                            <input type="datetime-local" id="edit_end_time" name="end_time" required class="w-full rounded-xl border-2 border-slate-300 bg-slate-50 text-slate-900 text-sm font-semibold py-2.5 px-3">
+                        </div>
+
+                        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
+                            <button type="button" onclick="toggleEditModal()" class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all cursor-pointer">
+                                Cancel
+                            </button>
+                            <button type="submit" class="py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs rounded-xl shadow-md transition-all cursor-pointer">
+                                Update Slot
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
         </div>
     </div>
 
-    <!-- Script to toggle modal visibility -->
+    <!-- Scripts to toggle modal visibility and load slot edit data -->
     <script>
         function toggleSlotModal() {
             const modal = document.getElementById('slotModal');
+            if (modal) {
+                modal.classList.toggle('hidden');
+            }
+        }
+
+        function openEditModal(id, startTime, endTime) {
+            const form = document.getElementById('editSlotForm');
+            form.action = `/slots/${id}`;
+            
+            document.getElementById('edit_start_time').value = startTime;
+            document.getElementById('edit_end_time').value = endTime;
+            
+            toggleEditModal();
+        }
+
+        function toggleEditModal() {
+            const modal = document.getElementById('editSlotModal');
             if (modal) {
                 modal.classList.toggle('hidden');
             }

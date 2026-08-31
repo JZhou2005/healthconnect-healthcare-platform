@@ -18,8 +18,8 @@ return new class extends Migration
             $table->foreignId('booking_id')->constrained('appointment_bookings')->onDelete('cascade');
             $table->foreignId('doctor_id')->constrained('users')->onDelete('cascade');
             $table->unsignedBigInteger('appointment_id')->nullable();
-            $table->text('symptoms');
-            $table->string('vitals');
+            $table->text('symptoms')->nullable();
+            $table->text('vitals')->nullable();
             $table->text('diagnosis');
             $table->text('private_notes')->nullable();
             $table->dateTime('encounter_date');
