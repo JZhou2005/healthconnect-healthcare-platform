@@ -8,10 +8,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        // Check if user is logged in and matches the required role
-        if (! $request->user() || $request->user()->role !== $role) {
+        if (! $request->user() || ! in_array($request->user()->role, $roles, true)) {
             abort(403, 'Unauthorized access.');
         }
 

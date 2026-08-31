@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -51,40 +52,59 @@ class User extends Authenticatable
     }
 
     /**
- * Get the target dashboard route name based on the user's role.
- */
-public function getDashboardRouteName(): string
-{
-    return match ($this->role) {
-        'admin'   => 'admin.bookings.audit',
-        'doctor'  => 'doctor.dashboard',
-        'patient' => 'patient.dashboard',
-        default   => 'patient.dashboard',
-    };
-}
+     * Get the target dashboard route name based on the user's role.
+     */
+    public function getDashboardRouteName(): string
+    {
+        return match ($this->role) {
+            'doctor' => 'doctor.dashboard',
+            'administrator', 'admin' => 'admin.dashboard',
+            'patient' => 'patient.dashboard',
+            default => 'patient.dashboard',
+        };
+    }
 
-// Patient's appointments
-public function appointments()
-{
-    return $this->hasMany(Appointment::class, 'patient_id');
-}
+    public function packageRegistrations(): HasMany
+    {
+        return $this->hasMany(UserPackage::class, 'patient_id');
+    }
 
-// Doctor's assigned appointments
-public function doctorAppointments()
-{
-    return $this->hasMany(Appointment::class, 'doctor_id');
-}
+    public function healthConnectNotifications(): HasMany
+    {
+        return $this->hasMany(SystemNotification::class, 'user_id');
+    }
 
-// Doctor's weekly schedule
-public function schedules()
-{
-    return $this->hasMany(Schedule::class, 'doctor_id');
-}
+    public function wellnessLogs(): HasMany
+    {
+        return $this->hasMany(PatientWellnessLog::class, 'user_id');
+    }
 
-// Patient's queue tickets
-public function queues()
-{
-    return $this->hasMany(Queue::class, 'patient_id');
-}
+    public function healthTargets(): HasMany
+    {
+        return $this->hasMany(HealthTarget::class, 'user_id');
+    }
 
+    // Patient's appointments
+    public function appointments()
+    {
+        return $this->hasMany(Appointment::class, 'patient_id');
+    }
+
+    // Doctor's assigned appointments
+    public function doctorAppointments()
+    {
+        return $this->hasMany(Appointment::class, 'doctor_id');
+    }
+
+    // Doctor's weekly schedule
+    public function schedules()
+    {
+        return $this->hasMany(Schedule::class, 'doctor_id');
+    }
+
+    // Patient's queue tickets
+    public function queues()
+    {
+        return $this->hasMany(Queue::class, 'patient_id');
+    }
 }
