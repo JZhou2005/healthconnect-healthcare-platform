@@ -16,15 +16,19 @@
                         {{ __('Dashboard') }}
                     </x-nav-link>
 
-                    <!-- Live Queue Board Link (Accessible to All Users) -->
-                    <x-nav-link :href="url('/queue-board')" target="_blank">
-                        📺 {{ __('Live Queue Display') }}
-                    </x-nav-link>
+                    <!-- Live Queue Board Link (Patients Only) -->
+                    @if (Auth::user() && Auth::user()->role === 'patient')
+                        <x-nav-link :href="url('/queue-board')" target="_blank">
+                            📺 {{ __('Live Queue Display') }}
+                        </x-nav-link>
+                    @endif
 
                     <!-- NEW: Digital Check-In Navigation Link -->
-    <x-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.*')">
-        📲 {{ __('Digital Check-In') }}
-</x-nav-link>
+                    @if (Auth::user() && Auth::user()->role === 'patient')
+                        <x-nav-link :href="route('patient.checkin.index')" :active="request()->routeIs('patient.checkin.index')">
+                            {{ __('📲 Digital Check-In') }}
+                        </x-nav-link>
+                    @endif
 
                     <!-- Analytics Link (Hidden from Patients) -->
                     @if(Auth::user()->role !== 'patient')
@@ -34,6 +38,12 @@
                     @endif
                 </div>
             </div>
+
+            @if (Auth::user() && Auth::user()->role === 'doctor')
+                <x-nav-link :href="route('audit.logs')" :active="request()->routeIs('audit.logs')">
+                    {{ __('Audit Logs') }}
+                </x-nav-link>
+            @endif
 
             <!-- Settings Dropdown -->
             <div class="hidden sm:flex sm:items-center sm:ms-6">
@@ -88,10 +98,12 @@
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
 
-            <!-- Live Queue Board Link (Mobile) -->
-            <x-responsive-nav-link :href="url('/queue-board')" target="_blank">
-                📺 {{ __('Live Queue Display') }}
-            </x-responsive-nav-link>
+            <!-- Live Queue Board Link (Mobile Patients Only) -->
+            @if (Auth::user() && Auth::user()->role === 'patient')
+                <x-responsive-nav-link :href="url('/queue-board')" target="_blank">
+                    📺 {{ __('Live Queue Display') }}
+                </x-responsive-nav-link>
+            @endif
 
             <!-- Analytics Link for Mobile (Hidden from Patients) -->
             @if(Auth::user()->role !== 'patient')

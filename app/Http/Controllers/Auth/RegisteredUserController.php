@@ -40,7 +40,7 @@ class RegisteredUserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role' => $request->role ?? 'patient',
+            'role' => 'patient', // Security: role is never trusted from user input; every new registration is a patient by default.
         ]);
 
         event(new Registered($user));

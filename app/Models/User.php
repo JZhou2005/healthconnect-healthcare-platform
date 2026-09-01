@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -24,6 +24,16 @@ class User extends Authenticatable
         'password',
         'role',
         'is_available',
+
+        // Doctor specific
+        'room_number',
+        'specialization',
+        'max_daily_patients',
+
+        // Patient specific
+        'ic_number',
+        'phone_number',
+        'emergency_contact',
     ];
 
     /**
@@ -46,42 +56,44 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_available' => 'boolean',
         ];
     }
 
     /**
- * Get the target dashboard route name based on the user's role.
- */
-public function getDashboardRouteName(): string
+     * Get the target dashboard route name based on the user's role.
+     */
+    public function getDashboardRouteName(): string
 {
     return match ($this->role) {
         'doctor' => 'doctor.dashboard',
+        'staff'  => 'staff.queue.dashboard',
         default  => 'patient.dashboard',
     };
 }
 
-// Patient's appointments
-public function appointments()
-{
-    return $this->hasMany(Appointment::class, 'patient_id');
-}
+    // Patient's appointments
+    public function appointments()
+    {
+        return $this->hasMany(Appointment::class, 'patient_id');
+    }
 
-// Doctor's assigned appointments
-public function doctorAppointments()
-{
-    return $this->hasMany(Appointment::class, 'doctor_id');
-}
+    // Doctor's assigned appointments
+    public function doctorAppointments()
+    {
+        return $this->hasMany(Appointment::class, 'doctor_id');
+    }
 
-// Doctor's weekly schedule
-public function schedules()
-{
-    return $this->hasMany(Schedule::class, 'doctor_id');
-}
+    // Doctor's weekly schedule
+    public function schedules()
+    {
+        return $this->hasMany(Schedule::class, 'doctor_id');
+    }
 
-// Patient's queue tickets
-public function queues()
-{
-    return $this->hasMany(Queue::class, 'patient_id');
-}
+    // Patient's queue tickets
+    public function queues()
+    {
+        return $this->hasMany(Queue::class, 'patient_id');
+    }
 
 }

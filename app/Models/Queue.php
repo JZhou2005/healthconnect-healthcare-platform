@@ -10,14 +10,17 @@ class Queue extends Model
     use HasFactory;
 
     protected $fillable = [
-        'ticket_number',
+        'appointment_id',
+        'reason',
         'patient_id',
         'doctor_id',
-        'appointment_id',
+        'ticket_number',
+        'sequence_number',
         'status',
+        'is_delayed',
         'called_at',
         'completed_at',
-        'doctor_notes',    
+        'doctor_notes',
         'transfer_reason',
     ];
 
@@ -33,6 +36,19 @@ class Queue extends Model
 
     public function appointment()
     {
-        return $this->belongsTo(Appointment::class);
+        return $this->belongsTo(Appointment::class, 'appointment_id');
     }
+
+public function state(): \App\States\QueueState
+{
+    return match ($this->status) {
+        'waiting'         => new \App\States\WaitingState(),
+        'arrived'         => new \App\States\ArrivedState(),
+        'in_consultation' => new \App\States\InConsultationState(),
+        'completed'       => new \App\States\CompletedState(),
+        'skipped'         => new \App\States\SkippedState(),
+        default           => throw new \DomainException("Unknown queue status: {$this->status}"),
+    };
+}
+
 }

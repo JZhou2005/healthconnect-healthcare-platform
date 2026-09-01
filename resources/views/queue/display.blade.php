@@ -439,13 +439,17 @@
         setInterval(updateClock, 1000);
         updateClock();
 
-        // Audio Activation
+        // Audio Activation & Immediate Audio Re-trigger
         function enableAudio() {
             audioEnabled = true;
             const btn = document.getElementById('enableAudioBtn');
             btn.innerText = '🔊 Announcements Active';
             btn.classList.add('enabled');
             playChime();
+
+            // Clear previously tracked IDs so active tickets re-announce upon enabling
+            announcedTicketIds.clear();
+            fetchQueueData(true);
         }
 
         // Synthesized Audio Chime
@@ -498,7 +502,7 @@
         }
 
         // Live Poll Data
-        async function fetchQueueData() {
+        async function fetchQueueData(forceAnnounce = false) {
             try {
                 const response = await fetch("{{ route('queue.display.data') }}");
                 const data = await response.json();
@@ -522,9 +526,13 @@
                     `).join('');
 
                     data.nowCalling.forEach(item => {
-                        if (!announcedTicketIds.has(item.id)) {
-                            announcedTicketIds.add(item.id);
-                            if (!isFirstLoad) {
+                        // Composite key containing ticket ID and called_at/updated_at timestamp.
+                        // When a doctor triggers "Re-Call", updated_at/called_at changes, generating a new key and re-triggering audio.
+                        const announceKey = `${item.id}_${item.called_at || item.updated_at || ''}`;
+
+                        if (!announcedTicketIds.has(announceKey) || forceAnnounce) {
+                            announcedTicketIds.add(announceKey);
+                            if (!isFirstLoad || forceAnnounce) {
                                 playChime();
                                 speakTicket(item.ticket_number, item.doctor.name);
                             }

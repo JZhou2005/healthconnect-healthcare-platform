@@ -14,7 +14,7 @@ class ProfileUpdateRequest extends FormRequest
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
-    public function rules(): array
+   public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -26,6 +26,16 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+
+            // Doctor validation
+            'room_number' => ['nullable', 'string', 'max:50'],
+            'specialization' => ['nullable', 'string', 'max:255'],
+            'max_daily_patients' => ['nullable', 'integer', 'min:1', 'max:200'],
+
+            // Patient validation
+            'ic_number' => ['nullable', 'string', 'max:50'],
+            'phone_number' => ['nullable', 'string', 'max:20'],
+            'emergency_contact' => ['nullable', 'string', 'max:20'],
         ];
     }
 }
