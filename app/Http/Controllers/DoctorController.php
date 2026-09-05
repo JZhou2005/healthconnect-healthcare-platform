@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\QueueUpdated;
 use App\Models\Queue;
+use App\Models\User;
 use App\Models\UserAuditLog;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
-use App\Events\QueueUpdated;
+use App\States\InvalidQueueTransitionException;
 
 class DoctorController extends Controller
 {
@@ -33,27 +35,31 @@ class DoctorController extends Controller
         $doctorId = Auth::id();
 
         // Active patient currently in consultation
-        $currentPatient = Queue::where('doctor_id', $doctorId)
+        $currentPatient = Queue::with(['patient', 'appointment'])
+            ->where('doctor_id', $doctorId)
             ->where('status', 'in_consultation')
             ->whereDate('created_at', Carbon::today())
             ->first();
 
-        // Patients currently waiting or arrived in line
-        $waitingQueue = Queue::where('doctor_id', $doctorId)
-            ->whereIn('status', ['waiting', 'arrived'])
+        // Patients waiting ordered strictly by active sequence
+        $waitingQueue = Queue::with(['patient', 'appointment'])
+            ->where('doctor_id', $doctorId)
+            ->whereIn('status', ['arrived'])
             ->whereDate('created_at', Carbon::today())
+            ->orderByRaw('CASE WHEN sequence_number IS NULL THEN id ELSE sequence_number END ASC')
             ->orderBy('id', 'asc')
             ->get();
 
         // Patients completed today
-        $completedQueue = Queue::where('doctor_id', $doctorId)
+        $completedQueue = Queue::with('patient')
+            ->where('doctor_id', $doctorId)
             ->where('status', 'completed')
             ->whereDate('created_at', Carbon::today())
             ->latest('completed_at')
             ->get();
 
         // List of other doctors for transfer dropdown
-        $otherDoctors = \App\Models\User::where('role', 'doctor')
+        $otherDoctors = User::where('role', 'doctor')
             ->where('id', '!=', $doctorId)
             ->get();
 
@@ -77,10 +83,11 @@ class DoctorController extends Controller
             return redirect()->back()->with('error', 'Please complete or skip the current consultation before calling the next patient.');
         }
 
-        // Get the next waiting or arrived patient
+        // Fetch the next ticket using the correct sequence ordering
         $nextTicket = Queue::where('doctor_id', $doctorId)
             ->whereIn('status', ['waiting', 'arrived'])
             ->whereDate('created_at', Carbon::today())
+            ->orderByRaw('CASE WHEN sequence_number IS NULL THEN id ELSE sequence_number END ASC')
             ->orderBy('id', 'asc')
             ->first();
 
@@ -88,11 +95,15 @@ class DoctorController extends Controller
             return redirect()->back()->with('error', 'There are no patients waiting in the queue.');
         }
 
-        // Update ticket status
-        $nextTicket->update([
-            'status'    => 'in_consultation',
-            'called_at' => now(),
-        ]);
+        // Update ticket status via its current State (State Pattern)
+        try {
+            $nextTicket->state()->callNext($nextTicket);
+        } catch (InvalidQueueTransitionException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_CALL_NEXT', "Called ticket #{$nextTicket->ticket_number} into consultation.");
 
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
@@ -105,10 +116,20 @@ class DoctorController extends Controller
      */
     public function complete(Queue $queue)
     {
-        $queue->update([
-            'status'       => 'completed',
-            'completed_at' => now(),
-        ]);
+        // Ownership check
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
+        // Update ticket status via its current State (State Pattern)
+        try {
+            $queue->state()->complete($queue);
+        } catch (InvalidQueueTransitionException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_COMPLETED', "Completed consultation for ticket #{$queue->ticket_number}.");
 
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
@@ -121,9 +142,20 @@ class DoctorController extends Controller
      */
     public function skip(Queue $queue)
     {
-        $queue->update([
-            'status' => 'skipped',
-        ]);
+        // Ownership check
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
+        // Update ticket status via its current State (State Pattern)
+        try {
+            $queue->state()->skip($queue);
+        } catch (InvalidQueueTransitionException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_SKIPPED', "Skipped ticket #{$queue->ticket_number}.");
 
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
@@ -143,6 +175,9 @@ class DoctorController extends Controller
 
         $status = $doctor->is_available ? 'Available (Accepting Tickets)' : 'On Break (Queue Paused)';
 
+        // Audit Log
+        UserAuditLog::log('DOCTOR_AVAILABILITY_TOGGLE', "Doctor changed availability status to: {$status}");
+
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
 
@@ -150,55 +185,58 @@ class DoctorController extends Controller
     }
 
     /**
-     * Push back a patient's position in the waiting line.
+     * Push back a patient's position in the waiting line (Queue Delay Management).
      */
-    public function pushBack(Request $request, $queueId)
+    public function pushBack(Request $request, Queue $queue)
     {
-        $request->validate([
-            'slots' => 'nullable|integer|min:1|max:10',
-        ]);
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
 
         $slots = (int) ($request->input('slots', 3));
         $doctorId = Auth::id();
-        $today = Carbon::today();
-
-        $queueItem = Queue::where('id', $queueId)
-            ->where('doctor_id', $doctorId)
-            ->firstOrFail();
 
         DB::beginTransaction();
         try {
-            $currentSequence = $queueItem->sequence_number ?? $queueItem->id;
-            $targetSequence = $currentSequence + $slots;
-
-            // Re-sequence tickets
-            Queue::where('doctor_id', $doctorId)
-                ->whereDate('created_at', $today)
+            // Retrieve all waiting/arrived patients for today
+            $tickets = Queue::where('doctor_id', $doctorId)
+                ->whereDate('created_at', Carbon::today())
                 ->whereIn('status', ['waiting', 'arrived'])
-                ->where('id', '>', $queueItem->id)
-                ->limit($slots)
-                ->increment('id');
+                ->orderByRaw('CASE WHEN sequence_number IS NULL OR sequence_number = 0 THEN id ELSE sequence_number END ASC')
+                ->get();
 
-            $queueItem->update([
-                'status'     => 'waiting',
-                'is_delayed' => true,
-            ]);
+            // Locate the item index in current waiting collection
+            $currentIndex = $tickets->search(fn($item) => $item->id === $queue->id);
 
-            // Create audit log if table exists
-            if (class_exists(UserAuditLog::class)) {
-                UserAuditLog::create([
-                    'user_id'     => Auth::id(),
-                    'action'      => 'QUEUE_PUSH_BACK',
-                    'description' => "Ticket {$queueItem->ticket_number} pushed back by {$slots} positions.",
-                ]);
+            if ($currentIndex !== false) {
+                // Remove the target ticket from its current position
+                $itemToMove = $tickets->splice($currentIndex, 1)->first();
+
+                // Calculate target insertion index
+                $targetIndex = min($currentIndex + $slots, $tickets->count());
+
+                // Insert ticket back into collection at pushed back position
+                $tickets->splice($targetIndex, 0, [$itemToMove]);
+
+                // Force save new sequence order directly to DB
+                foreach ($tickets as $order => $ticket) {
+                    $ticket->sequence_number = $order + 1;
+                    if ($ticket->id === $queue->id) {
+                        $ticket->is_delayed = true;
+                    }
+                    $ticket->save();
+                }
             }
+
+            // Audit Log
+            UserAuditLog::log('QUEUE_PUSH_BACK', "Ticket #{$queue->ticket_number} pushed back by {$slots} positions.");
 
             DB::commit();
 
             // Broadcast Real-Time Update safely
             $this->safeBroadcast();
 
-            return back()->with('success', "Ticket #{$queueItem->ticket_number} pushed back {$slots} positions in queue.");
+            return back()->with('success', "Ticket #{$queue->ticket_number} pushed back successfully.");
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -209,72 +247,73 @@ class DoctorController extends Controller
     /**
      * Change ticket status (e.g., waiting -> arrived).
      */
-    public function updateStatus(Request $request, $queueId)
+    public function updateStatus(Request $request, Queue $queue)
     {
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
         $request->validate([
             'status' => 'required|in:waiting,arrived,in_consultation,completed,skipped',
         ]);
 
-        $queueItem = Queue::where('id', $queueId)
-            ->where('doctor_id', Auth::id())
-            ->firstOrFail();
-
-        $queueItem->update([
-            'status' => $request->status,
-        ]);
-
-        if (class_exists(UserAuditLog::class)) {
-            UserAuditLog::create([
-                'user_id'     => Auth::id(),
-                'action'      => 'QUEUE_STATUS_CHANGE',
-                'description' => "Ticket {$queueItem->ticket_number} status updated to '{$request->status}'.",
-            ]);
+        // Route the requested status through the current State so illegal
+        // transitions (e.g. waiting -> completed) are rejected instead of
+        // being written to the database blindly (State Pattern).
+        try {
+            match ($request->status) {
+                'in_consultation' => $queue->state()->callNext($queue),
+                'completed'       => $queue->state()->complete($queue),
+                'skipped'         => $queue->state()->skip($queue),
+                default           => throw new InvalidQueueTransitionException(
+                    "Manually setting status to '{$request->status}' isn't supported here."
+                ),
+            };
+        } catch (InvalidQueueTransitionException $e) {
+            return back()->with('error', $e->getMessage());
         }
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_STATUS_CHANGE', "Ticket #{$queue->ticket_number} status updated to '{$request->status}'.");
 
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
 
-        return back()->with('success', "Ticket #{$queueItem->ticket_number} status set to " . strtoupper(str_replace('_', ' ', $request->status)) . ".");
+        return back()->with('success', "Ticket #{$queue->ticket_number} status set to " . strtoupper(str_replace('_', ' ', $request->status)) . ".");
     }
 
     /**
      * Transfer a ticket to another doctor.
      */
-    public function transfer(Request $request, $queueId)
+    public function transfer(Request $request, Queue $queue)
     {
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
         $request->validate([
             'target_doctor_id' => 'required|exists:users,id',
             'reason'           => 'nullable|string|max:255',
         ]);
 
-        $queueItem = Queue::where('id', $queueId)
-            ->where('doctor_id', Auth::id())
-            ->firstOrFail();
-
         DB::beginTransaction();
         try {
-            $queueItem->update([
-                'doctor_id'       => $request->target_doctor_id,
-                'status'          => 'waiting',
-                'called_at'       => null,
-                'transfer_reason' => $request->reason, // Stores reason for next doctor
-            ]);
+            // Update ticket status via its current State (State Pattern)
+            $queue->state()->transferOut($queue, (int) $request->target_doctor_id, $request->reason);
 
-            if (class_exists(UserAuditLog::class)) {
-                UserAuditLog::create([
-                    'user_id'     => Auth::id(),
-                    'action'      => 'QUEUE_TRANSFER',
-                    'description' => "Ticket #{$queueItem->ticket_number} transferred to Doctor ID {$request->target_doctor_id}. Reason: " . ($request->reason ?? 'N/A'),
-                ]);
-            }
+            // Audit Log
+            UserAuditLog::log('QUEUE_TRANSFER', "Ticket #{$queue->ticket_number} transferred to Doctor ID {$request->target_doctor_id}. Reason: " . ($request->reason ?? 'N/A'));
 
             DB::commit();
 
             // Broadcast Real-Time Update safely
             $this->safeBroadcast();
 
-            return redirect()->route('doctor.dashboard')->with('success', "Ticket #{$queueItem->ticket_number} transferred successfully.");
+            return redirect()->route('doctor.dashboard')->with('success', "Ticket #{$queue->ticket_number} transferred successfully.");
 
+        } catch (InvalidQueueTransitionException $e) {
+            DB::rollBack();
+            return back()->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Failed to transfer ticket: ' . $e->getMessage());
@@ -284,23 +323,54 @@ class DoctorController extends Controller
     /**
      * Save doctor's consultation notes for a ticket.
      */
-    public function saveNotes(Request $request, $queueId)
+    public function saveNotes(Request $request, Queue $queue)
     {
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
         $request->validate([
             'notes' => 'nullable|string',
         ]);
 
-        $queueItem = Queue::where('id', $queueId)
-            ->where('doctor_id', Auth::id())
-            ->firstOrFail();
-
-        $queueItem->update([
+        $queue->update([
             'doctor_notes' => $request->notes,
         ]);
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_NOTES_SAVED', "Consultation notes saved for ticket #{$queue->ticket_number}.");
 
         // Broadcast Real-Time Update safely
         $this->safeBroadcast();
 
-        return back()->with('success', "Consultation notes saved for ticket #{$queueItem->ticket_number}");
+        return back()->with('success', "Consultation notes saved for ticket #{$queue->ticket_number}");
+    }
+
+    /**
+     * Re-call the active consultation ticket (re-triggers audio/display announcement).
+     */
+    public function reCall(Queue $queue)
+    {
+        // Ownership check
+        if ($queue->doctor_id !== Auth::id()) {
+            return back()->with('error', 'Unauthorized queue action.');
+        }
+
+        // Update ticket status via its current State (State Pattern).
+        // InConsultationState is the only state that allows recall(); every
+        // other state throws, replacing the old manual status !== check.
+        try {
+            $queue->state()->recall($queue);
+        } catch (InvalidQueueTransitionException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        // Audit Log
+        UserAuditLog::log('QUEUE_RECALL', "Ticket #{$queue->ticket_number} recalled into consultation.");
+
+        // Broadcast Real-Time Update safely
+        $this->safeBroadcast();
+
+        return back()->with('success', "Ticket {$queue->ticket_number} recalled!");
     }
 }

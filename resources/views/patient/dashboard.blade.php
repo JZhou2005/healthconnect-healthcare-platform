@@ -1,118 +1,189 @@
-@php
-    $availableDoctors = $availableDoctors ?? collect();
-    $activeTicket = $activeTicket ?? null;
-@endphp
-
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-slate-800 leading-tight">
-            {{ __('Patient Portal') }}
+        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
+            {{ __('Patient Dashboard') }}
         </h2>
     </x-slot>
 
-    <div class="py-10">
-        <div class="max-w-3xl mx-auto sm:px-6 lg:px-8 space-y-6">
+    <div class="py-12">
+        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
-            <!-- Success Notification -->
-            @if (session('status'))
-                <div class="p-4 bg-emerald-600 text-white font-bold rounded-xl shadow-md flex items-center gap-3">
-                    <span class="text-xl">✅</span>
-                    <span>{{ session('status') }}</span>
+            <!-- Flash Session Alerts -->
+            @if (session('success'))
+                <div class="p-4 bg-green-100 border-l-4 border-green-500 text-green-700 rounded-lg shadow-sm">
+                    {{ session('success') }}
                 </div>
             @endif
 
-            <!-- Error Notification -->
             @if (session('error'))
-                <div class="p-4 bg-rose-600 text-white font-bold rounded-xl shadow-md flex items-center gap-3">
-                    <span class="text-xl">⚠️</span>
-                    <span>{{ session('error') }}</span>
+                <div class="p-4 bg-red-100 border-l-4 border-red-500 text-red-700 rounded-lg shadow-sm">
+                    {{ session('error') }}
                 </div>
             @endif
 
-            <!-- Dashboard Card -->
-            <div class="bg-white overflow-hidden shadow-sm rounded-2xl border border-slate-200 p-6 sm:p-8">
-                
-                <div class="mb-6">
-                    <h3 class="text-xl font-bold text-slate-800">Welcome back, {{ Auth::user()->name }}!</h3>
-                    <p class="text-sm text-slate-500">Here is your live active queue ticket and booking console.</p>
-                </div>
+            <!-- Active Ticket Display OR Booking Console -->
+            @if(isset($activeTicket) && $activeTicket)
+                <!-- Active Queue Ticket Card -->
+                <div class="bg-white p-8 rounded-2xl border-2 border-blue-500 shadow-lg text-center max-w-2xl mx-auto">
+                    @php
+                        $statusColors = [
+                            'arrived' => 'bg-emerald-100 text-emerald-800',
+                            'called' => 'bg-amber-100 text-amber-800',
+                            'in_consultation' => 'bg-blue-100 text-blue-800',
+                            'waiting' => 'bg-slate-100 text-slate-800',
+                        ];
+                        $badgeClass = $statusColors[strtolower($activeTicket->status)] ?? 'bg-blue-100 text-blue-800';
+                    @endphp
 
-                <!-- ACTIVE QUEUE TICKET DISPLAY (Shown if user has a ticket today) -->
-                @if (!empty($activeTicket))
-                    <div class="mb-8 p-6 bg-slate-50 border border-slate-200 rounded-xl text-center">
-                        <h4 class="text-xs font-bold tracking-wider text-slate-400 uppercase mb-4">My Active Queue Ticket</h4>
-                        
-                        <div class="bg-white inline-block px-8 py-5 rounded-xl border border-slate-200 shadow-sm">
-                            <span class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Your Ticket Number</span>
-                            <span class="block text-4xl font-extrabold text-slate-900 tracking-tight mb-2">{{ $activeTicket->ticket_number }}</span>
-                            <span class="inline-block px-3 py-1 text-xs font-extrabold tracking-wider uppercase rounded-full {{ $activeTicket->status === 'in_consultation' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700' }}">
-                                {{ str_replace('_', ' ', $activeTicket->status) }}
-                            </span>
-                        </div>
+                    <span class="inline-block px-4 py-1 text-xs font-bold rounded-full {{ $badgeClass }} uppercase tracking-wide">
+                        Status: {{ str_replace('_', ' ', strtoupper($activeTicket->status)) }}
+                    </span>
 
-                        <p class="text-sm text-slate-600 mt-4">
-                            Assigned Doctor: <span class="font-bold text-slate-800">Dr. {{ $activeTicket->doctor->name ?? 'N/A' }}</span>
-                        </p>
+                    <h3 class="text-gray-500 text-sm font-bold uppercase tracking-wider mt-4">Your Active Queue Ticket</h3>
+                    <h2 class="text-6xl font-extrabold text-blue-600 my-2">#{{ $activeTicket->ticket_number }}</h2>
+
+                    <p class="text-gray-700 font-semibold text-lg">
+                        Doctor: {{ \Illuminate\Support\Str::startsWith($activeTicket->doctor->name ?? '', 'Dr.') ? $activeTicket->doctor->name : 'Dr. ' . ($activeTicket->doctor->name ?? 'Assigned Medical Specialist') }}
+                    </p>
+
+                    <div class="mt-6 p-4 bg-blue-50 rounded-xl border border-blue-100 text-sm text-blue-900">
+                        📌 You currently have an active ticket in line. You cannot book a new ticket until your current consultation is completed.
                     </div>
-                @endif
+                </div>
+            @else
+                <!-- Book Consultation Ticket Console -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 max-w-2xl mx-auto">
+                    <div class="mb-6">
+                        <h3 class="text-xl font-bold text-gray-900">Welcome back, {{ Auth::user()->name }}!</h3>
+                        <p class="text-sm text-gray-500">Here is your live active queue ticket and booking console.</p>
+                        
+                        @if(!empty($nextPublicHoliday))
+                            <div class="mt-4 p-4 rounded-lg border" style="background-color: #eff6ff !important; border-color: #bfdbfe !important;">
+                                <p class="text-sm font-semibold" style="color: #1e40af !important;">
+                                    📅 Next Public Holiday: {{ \Carbon\Carbon::parse($nextPublicHoliday['date'])->format('d M Y') }} – {{ $nextPublicHoliday['name'] }}
+                                </p>
+                            </div>
+                        @endif
+                    </div>
 
-                <!-- BOOK CONSULTATION FORM -->
-                <div class="border-t border-slate-100 pt-6">
-                    <h4 class="text-lg font-bold text-slate-800">Book Consultation Ticket</h4>
-                    <p class="text-xs text-slate-500 mb-6">Select doctor and reason to enter live queue.</p>
-
-                    <form action="{{ route('patient.appointments.store') }}" method="POST">
+                    <form action="{{ route('patient.queue.store') }}" method="POST">
                         @csrf
-
-                        <!-- Filtered Doctor Dropdown -->
                         <div class="mb-4">
-                            <label for="doctor_id" class="block text-sm font-bold text-slate-700 mb-2">
-                                Select Doctor
-                            </label>
-                            
-                            <select name="doctor_id" id="doctor_id" required 
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-slate-800 py-2.5">
-                                
-                                @if($availableDoctors->isNotEmpty())
-                                    <option value="" disabled selected>-- Select an Available Doctor --</option>
-                                    @foreach($availableDoctors as $doctor)
-                                        <option value="{{ $doctor->id }}">
-                                            👨‍⚕️ Dr. {{ $doctor->name }}
+                            <label class="block text-sm font-semibold text-gray-700 mb-2">Book Consultation Ticket</label>
+                            <label class="block text-xs text-gray-500 mb-1">Select Doctor</label>
+                            <select name="doctor_id" id="doctor_select" class="w-full border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500" required>
+                                <option value="">-- Select an Available Doctor --</option>
+                                @if(isset($availableDoctors) && count($availableDoctors) > 0)
+                                    @php
+                                        $uniqueDoctors = collect($availableDoctors)->map(function ($doc) {
+                                            $isObj = is_object($doc);
+                                            $id = $isObj ? ($doc->id ?? null) : ($doc['id'] ?? null);
+                                            $name = $isObj ? ($doc->name ?? '') : ($doc['name'] ?? '');
+                                            
+                                            $spec = $isObj 
+                                                ? ($doc->specialization ?? $doc->doctorProfile?->specialization ?? $doc->profile?->specialization ?? null)
+                                                : ($doc['specialization'] ?? $doc['doctor_profile']['specialization'] ?? $doc['profile']['specialization'] ?? null);
+
+                                            $cleanName = strtolower(trim(preg_replace('/^Dr\.\s*/i', '', $name)));
+
+                                            return [
+                                                'id' => $id,
+                                                'name' => $name,
+                                                'clean_name' => $cleanName,
+                                                'specialization' => $spec,
+                                                'has_spec' => !empty($spec),
+                                            ];
+                                        })
+                                        ->sortByDesc('has_spec')
+                                        ->unique('clean_name');
+                                    @endphp
+
+                                    @foreach($uniqueDoctors as $doc)
+                                        @php
+                                            $docName = \Illuminate\Support\Str::startsWith($doc['name'] ?? '', 'Dr.') ? $doc['name'] : 'Dr. ' . ($doc['name'] ?? 'Medical Specialist');
+                                        @endphp
+                                        <option value="{{ $doc['id'] }}">
+                                            {{ $docName }}{{ $doc['specialization'] ? ' — ' . $doc['specialization'] : '' }}
                                         </option>
                                     @endforeach
-                                @else
-                                    <option value="" disabled selected>⚠️ No doctors are currently available (All on break)</option>
                                 @endif
                             </select>
-
-                            @if($availableDoctors->isEmpty())
-                                <p class="text-xs text-rose-600 font-bold mt-2">
-                                    ☕ All doctors are currently away or on break. Please refresh in a few minutes.
-                                </p>
-                            @endif
                         </div>
 
-                        <!-- Reason Input -->
                         <div class="mb-6">
-                            <label for="reason" class="block text-sm font-bold text-slate-700 mb-2">
-                                Reason for Visit (Optional)
-                            </label>
-                            <input type="text" name="reason" id="reason" 
-                                placeholder="e.g. Regular Checkup, Fever, Cough" 
-                                class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-slate-800 py-2.5">
+                            <label class="block text-xs text-gray-500 mb-1">Reason for Visit (Optional)</label>
+                            <input type="text" name="reason" placeholder="e.g. Regular Checkup, Fever, Cough" class="w-full border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500">
                         </div>
 
-                        <!-- Submit Button -->
-                        <button type="submit" 
-                            @if($availableDoctors->isEmpty()) disabled @endif
-                            class="w-full font-bold py-3.5 px-4 rounded-xl text-white shadow-md transition-all flex items-center justify-center gap-2
-                            {{ $availableDoctors->isEmpty() ? 'bg-slate-300 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 active:scale-[0.99]' }}">
+                        <button type="submit" id="submit_queue_btn" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition duration-200 shadow-md opacity-50 cursor-not-allowed">
                             🎫 GET QUEUE TICKET NOW
                         </button>
                     </form>
                 </div>
+            @endif
 
+            <!-- Check-In Action Card -->
+            <div style="background-color: #ffffff; padding: 24px; border-radius: 12px; border: 2px solid #3b82f6; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                <div>
+                    <h3 style="font-size: 20px; font-weight: 800; color: #1e3a8a; margin: 0;">
+                        🏥 Arrived at the Clinic?
+                    </h3>
+                    <p style="font-size: 14px; font-weight: 600; color: #475569; margin-top: 4px;">
+                        Virtually check in to today's appointment to receive your queue ticket number immediately.
+                    </p>
+                </div>
+                <div>
+                    <a href="{{ route('patient.checkin.index') }}" 
+                       style="display: inline-block; background-color: #2563eb; color: #ffffff !important; font-weight: 800; font-size: 15px; padding: 12px 24px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 6px rgba(37, 99, 235, 0.3);">
+                        📲 Go to Check-In Page &rarr;
+                    </a>
+                </div>
             </div>
+
+            <!-- Existing Dashboard Content -->
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
+                <div class="p-6 text-gray-900">
+                    {{ __("You're logged in!") }}
+                </div>
+            </div>
+
         </div>
     </div>
+
+    <!-- Client-side Validation Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const doctorSelect = document.getElementById('doctor_select');
+            const submitBtn = document.getElementById('submit_queue_btn');
+
+            if (doctorSelect && submitBtn) {
+                function toggleButtonState() {
+                    if (doctorSelect.value === '') {
+                        submitBtn.disabled = true;
+                        submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                    } else {
+                        submitBtn.disabled = false;
+                        submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                }
+
+                toggleButtonState();
+                doctorSelect.addEventListener('change', toggleButtonState);
+            }
+        });
+    </script>
+    
+    <!-- Real-Time Auto-Refresh Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            setInterval(function () {
+                const activeElement = document.activeElement;
+                const isInteracting = activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(activeElement.tagName);
+                
+                if (!isInteracting) {
+                    window.location.reload();
+                }
+            }, 5000);
+        });
+    </script>
 </x-app-layout>

@@ -14,6 +14,11 @@ class AdminBookingAuditController extends Controller
      */
     public function index(Request $request)
     {
+        // Case-insensitive authorization check
+        if (!auth()->check() || !in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'administrator'])) {
+            abort(403, 'UNAUTHORIZED ACCESS.');
+        }
+
         $query = Appointment::with(['doctor', 'patient']);
 
         // Filter by Status
@@ -45,7 +50,8 @@ class AdminBookingAuditController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $doctors = User::where('role', 'doctor')->orderBy('name')->get();
+        // Fetch doctors with case-insensitive role match
+        $doctors = User::whereRaw('LOWER(role) = ?', ['doctor'])->orderBy('name')->get();
 
         return view('admin.bookings.audit', compact('appointments', 'doctors'));
     }
@@ -55,6 +61,10 @@ class AdminBookingAuditController extends Controller
      */
     public function updateStatus(Request $request, $id)
     {
+        if (!auth()->check() || !in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'administrator'])) {
+            abort(403, 'UNAUTHORIZED ACCESS.');
+        }
+
         $request->validate(['status' => 'required|in:pending,scheduled,completed,cancelled']);
 
         $appointment = Appointment::findOrFail($id);
@@ -71,9 +81,11 @@ class AdminBookingAuditController extends Controller
         $user = auth()->user();
         $query = Appointment::with(['doctor', 'patient']);
 
-        if ($user->role === 'doctor') {
+        $userRole = strtolower($user->role ?? '');
+
+        if ($userRole === 'doctor') {
             $query->where('doctor_id', $user->id);
-        } elseif ($user->role === 'patient') {
+        } elseif ($userRole === 'patient') {
             $query->where('patient_id', $user->id);
         } // Admin sees all global bookings
 

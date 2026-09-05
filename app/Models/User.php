@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -26,6 +26,16 @@ class User extends Authenticatable
         'role',
         'department',
         'is_available',
+
+        // Doctor specific
+        'room_number',
+        'specialization',
+        'max_daily_patients',
+
+        // Patient specific
+        'ic_number',
+        'phone_number',
+        'emergency_contact',
     ];
 
     /**
@@ -48,7 +58,47 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_available' => 'boolean',
         ];
+    }
+
+    /**
+     * Always return normalized lowercase role when accessing $user->role.
+     */
+    public function getRoleAttribute($value): string
+    {
+        return strtolower(trim($value ?? 'patient'));
+    }
+
+    /**
+     * Always store normalized lowercase role when setting $user->role.
+     */
+    public function setRoleAttribute($value): void
+    {
+        $this->attributes['role'] = strtolower(trim($value ?? 'patient'));
+    }
+
+    /**
+     * Role helper checks for system-wide authorization.
+     */
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, ['admin', 'administrator']);
+    }
+
+    public function isDoctor(): bool
+    {
+        return $this->role === 'doctor';
+    }
+
+    public function isPatient(): bool
+    {
+        return $this->role === 'patient';
+    }
+
+    public function isstaff(): bool
+    {
+        return $this->role === 'staff';
     }
 
     /**
@@ -57,10 +107,11 @@ class User extends Authenticatable
     public function getDashboardRouteName(): string
     {
         return match ($this->role) {
-            'doctor' => 'doctor.dashboard',
+            'doctor'                 => 'doctor.dashboard',
             'administrator', 'admin' => 'admin.dashboard',
-            'patient' => 'patient.dashboard',
-            default => 'patient.dashboard',
+            'staff'                  => 'staff.queue.dashboard',
+            'patient'                => 'patient.dashboard',
+            default                  => 'patient.dashboard',
         };
     }
 

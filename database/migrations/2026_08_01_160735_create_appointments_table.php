@@ -17,7 +17,7 @@ return new class extends Migration
         $table->foreignId('doctor_id')->constrained('users')->onDelete('cascade');
         $table->date('appointment_date');
         $table->time('appointment_time');
-        $table->enum('status', ['pending', 'confirmed', 'completed', 'cancelled'])->default('pending');
+        $table->enum('status', ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled'])->default('pending');
         $table->text('reason')->nullable();
         $table->timestamps();
     });

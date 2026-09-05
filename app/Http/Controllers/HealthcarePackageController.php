@@ -19,11 +19,11 @@ class HealthcarePackageController extends Controller
             ->orderBy('price')
             ->get();
 
+        // Retrieve active user packages for current patient
         $registrations = UserPackage::query()
             ->where('patient_id', $request->user()->id)
             ->where('status', 'active')
-            ->get()
-            ->keyBy('package_id');
+            ->get();
 
         return view('patient.packages.index', compact('packages', 'registrations'));
     }
@@ -41,9 +41,12 @@ class HealthcarePackageController extends Controller
             return back()->with('error', 'This package is no longer available.');
         }
 
+        $userId = $request->user()->id;
+        $packageId = $healthcarePackage->getKey();
+
         $alreadyRegistered = UserPackage::query()
-            ->where('patient_id', $request->user()->id)
-            ->where('package_id', $healthcarePackage->package_id)
+            ->where('patient_id', $userId)
+            ->where('package_id', $packageId)
             ->where('status', 'active')
             ->exists();
 
@@ -51,15 +54,16 @@ class HealthcarePackageController extends Controller
             return back()->with('info', 'You are already registered for this package.');
         }
 
-        DB::transaction(function () use ($request, $healthcarePackage) {
+        DB::transaction(function () use ($healthcarePackage, $userId, $packageId) {
             $startDate = now()->startOfDay();
+            $duration = $healthcarePackage->duration ?? $healthcarePackage->duration_days ?? 30;
 
             UserPackage::create([
-                'patient_id' => $request->user()->id,
-                'package_id' => $healthcarePackage->package_id,
+                'patient_id' => $userId,
+                'package_id' => $packageId,
                 'start_date' => $startDate,
-                'end_date' => $startDate->copy()->addDays($healthcarePackage->duration),
-                'status' => 'active',
+                'end_date'   => $startDate->copy()->addDays((int) $duration),
+                'status'     => 'active',
             ]);
         });
 

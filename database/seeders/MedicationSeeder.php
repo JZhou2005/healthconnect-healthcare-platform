@@ -4,16 +4,15 @@ namespace Database\Seeders;
 
 use App\Models\Medication;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MedicationSeeder extends Seeder
 {
     public function run(): void
     {
-
-        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        Schema::disableForeignKeyConstraints();
         Medication::truncate();
-        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        Schema::enableForeignKeyConstraints();
 
         Medication::create(['name' => 'Amoxicillin', 'dosage_unit' => '500mg Capsule', 'stock_quantity' => 150, 'description' => 'Antibiotic for bacterial infections']);
         Medication::create(['name' => 'Paracetamol', 'dosage_unit' => '500mg Tablet', 'stock_quantity' => 300, 'description' => 'Pain reliever and fever reducer']);

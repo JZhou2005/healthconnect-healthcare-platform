@@ -19,6 +19,16 @@
             <span class="badge bg-info">{{ $encounter->encounter_date }}</span>
         </div>
         <div class="card-body">
+            <!-- Navigation Action Buttons -->
+            <div class="d-flex gap-2 mb-3">
+                <a href="{{ route('encounters.index') }}" class="btn btn-outline-secondary btn-sm">
+                    &larr; Back to All Consultation Records
+                </a>
+                <a href="{{ route('dashboard') }}" class="btn btn-primary btn-sm">
+                    🏠 Back to Dashboard
+                </a>
+            </div>
+
             <div class="row mb-3">
                 <div class="col-md-6"><strong>Patient Name:</strong> {{ $encounter->patient->name ?? 'N/A' }}</div>
                 <div class="col-md-6"><strong>Attending Doctor:</strong> Dr. {{ $encounter->doctor->name ?? 'N/A' }}</div>

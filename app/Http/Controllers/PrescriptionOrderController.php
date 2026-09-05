@@ -39,6 +39,9 @@ class PrescriptionOrderController extends Controller
             'status'                => 'required|in:DRAFT,AUTHORIZED,ISSUED',
         ]);
 
+        // Map encounter_id to support database column schema
+        $validated['encounter_id'] = $validated['clinical_encounter_id'];
+
         // 2. Save Prescription Order
         $prescription = PrescriptionOrder::create($validated);
 
@@ -112,7 +115,7 @@ class PrescriptionOrderController extends Controller
             'message'   => 'Prescription successfully authorized, issued, and stock updated.',
             'data'      => [
                 'prescription_id' => $prescription->id,
-                'patient_id'      => $prescription->clinicalEncounter->patient_id,
+                'patient_id'       => $prescription->clinicalEncounter->patient_id,
                 'medication'      => $prescription->medication_name,
                 'status'          => $prescription->status
             ]

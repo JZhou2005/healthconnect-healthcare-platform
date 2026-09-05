@@ -11,14 +11,20 @@ class Member4ModuleSeeder extends Seeder
 {
     public function run(): void
     {
+        // 1. Set role to 'admin' (matching other members' seeders)
         $administrator = User::updateOrCreate(
             ['email' => 'admin@healthconnect.com'],
             [
                 'name' => 'HealthConnect Administrator',
                 'password' => Hash::make('password123'),
-                'role' => 'administrator',
+                'role' => 'admin',
             ]
         );
+
+        // 2. Ensure "System Administrator" account also gets the 'admin' role
+        User::where('name', 'System Administrator')->update([
+            'role' => 'admin',
+        ]);
 
         $packages = [
             [

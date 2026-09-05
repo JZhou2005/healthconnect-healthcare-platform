@@ -17,6 +17,7 @@ class DoctorSeeder extends Seeder
                 'role'       => 'doctor',
                 'department' => 'General Practice',
                 'password'   => Hash::make('password123'),
+                'email_verified_at' => now(),
             ],
             [
                 'name'       => 'Dr. Jenny Lee',
@@ -24,6 +25,7 @@ class DoctorSeeder extends Seeder
                 'role'       => 'doctor',
                 'department' => 'Dermatology',
                 'password'   => Hash::make('password123'),
+                'email_verified_at' => now(),
             ],
             [
                 'name'       => 'Dr. Sarah Connor',
@@ -31,6 +33,7 @@ class DoctorSeeder extends Seeder
                 'role'       => 'doctor',
                 'department' => 'Pediatrics',
                 'password'   => Hash::make('password123'),
+                'email_verified_at' => now(),
             ],
             [
                 'name'       => 'Dr. Alan Wong',
@@ -38,6 +41,7 @@ class DoctorSeeder extends Seeder
                 'role'       => 'doctor',
                 'department' => 'Cardiology',
                 'password'   => Hash::make('password123'),
+                'email_verified_at' => now(),
             ],
         ];
 

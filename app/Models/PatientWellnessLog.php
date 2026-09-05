@@ -12,6 +12,7 @@ class PatientWellnessLog extends Model
 
     protected $fillable = [
         'user_id',
+        'patient_id',
         'log_date',
         'hydration_ml',
         'hydration_volume_ml',

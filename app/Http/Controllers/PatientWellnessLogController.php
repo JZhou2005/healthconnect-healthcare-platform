@@ -41,7 +41,10 @@ class PatientWellnessLogController extends Controller
     {
         $validated = $this->wellnessData($request);
 
-        PatientWellnessLog::create($validated + ['user_id' => $request->user()->id]);
+        PatientWellnessLog::create($validated + [
+            'user_id' => $request->user()->id,
+            'patient_id' => $request->user()->patient?->id ?? $request->user()->id,
+        ]);
 
         return redirect()
             ->route('patient.wellness.index')

@@ -24,7 +24,7 @@ class ClinicalEncounterController extends Controller
     }
 
     /**
-     * Display a listing of all encounters (For Doctors / Staff).
+     * Display a listing of all encounters (For Doctors / staff).
      */
     public function index()
     {
@@ -38,20 +38,20 @@ class ClinicalEncounterController extends Controller
     /**
      * Show the form for recording a new doctor consultation log.
      */
-public function create()
-{
-    // Safely fetch patients by role, fallback to all users if role column is missing
-    try {
-        $patients = User::where('role', 'patient')->get();
-        if ($patients->isEmpty()) {
+    public function create()
+    {
+        // Safely fetch patients by role, fallback to all users if role column is missing
+        try {
+            $patients = User::where('role', 'patient')->get();
+            if ($patients->isEmpty()) {
+                $patients = User::all();
+            }
+        } catch (\Exception $e) {
             $patients = User::all();
         }
-    } catch (\Exception $e) {
-        $patients = User::all();
+        
+        return view('encounters.create', compact('patients'));
     }
-    
-    return view('encounters.create', compact('patients'));
-}
 
     /**
      * Store a newly recorded consultation log in the database.
@@ -61,6 +61,7 @@ public function create()
         // 1. Secure Input Validation (Defends against malformed inputs and XSS threats)
         $validated = $request->validate([
             'patient_id'     => 'required|exists:users,id',
+            'booking_id'     => 'nullable|integer',
             'appointment_id' => 'nullable|integer',
             'symptoms'       => 'required|string',
             'vitals'         => 'required|string|max:255',
@@ -69,8 +70,9 @@ public function create()
             'encounter_date' => 'required|date',
         ]);
 
-        // 2. Automatically assign current logged-in doctor's ID
+        // 2. Automatically assign current logged-in doctor's ID & handle booking_id mapping
         $validated['doctor_id'] = Auth::id() ?? 1; // Fallback to ID 1 if testing without full login
+        $validated['booking_id'] = $request->input('booking_id') ?? $request->input('appointment_id') ?? null;
 
         // 3. Save to database using Eloquent ORM
         $encounter = ClinicalEncounter::create($validated);

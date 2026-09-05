@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Appointment;
 use App\Models\MedicalProviderSlot;
 use App\Actions\RescheduleAppointmentCommand;
+use App\Services\PublicHolidayService;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
@@ -20,11 +21,11 @@ class AppointmentController extends Controller
     {
         $patientId = Auth::id();
 
-        // 1. Fetch active queue ticket for today
+        // 1. Fetch active queue ticket for today (Added 'arrived' & 'called')
         $activeTicket = Queue::with('doctor')
             ->where('patient_id', $patientId)
             ->whereDate('created_at', Carbon::today())
-            ->whereIn('status', ['waiting', 'in_consultation'])
+            ->whereIn('status', ['waiting', 'arrived', 'called', 'in_consultation'])
             ->first();
 
         // 2. Fetch available doctors for queue check-in
@@ -38,14 +39,25 @@ class AppointmentController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        // 4. Safely fetch next public holiday for dashboard display
+        $nextPublicHoliday = null;
+        try {
+            if (class_exists(PublicHolidayService::class)) {
+                $nextPublicHoliday = (new PublicHolidayService())->getNextPublicHoliday();
+            }
+        } catch (\Exception $e) {
+            // Silently fall back if web service fails
+        }
+
         if (request()->routeIs('appointments.index')) {
             return view('appointments.index', compact('appointments'));
         }
 
         return view('patient.dashboard', [
-            'activeTicket'     => $activeTicket,
-            'availableDoctors' => $availableDoctors,
-            'appointments'     => $appointments,
+            'activeTicket'      => $activeTicket,
+            'availableDoctors'  => $availableDoctors,
+            'appointments'      => $appointments,
+            'nextPublicHoliday' => $nextPublicHoliday,
         ]);
     }
 
@@ -67,9 +79,10 @@ class AppointmentController extends Controller
             return back()->with('error', "Dr. {$doctor->name} is currently on break. Please select an available doctor.");
         }
 
+        // Added 'arrived' & 'called' so patients with active status cannot issue duplicate tickets
         $hasActive = Queue::where('patient_id', Auth::id())
             ->whereDate('created_at', Carbon::today())
-            ->whereIn('status', ['waiting', 'in_consultation'])
+            ->whereIn('status', ['waiting', 'arrived', 'called', 'in_consultation'])
             ->exists();
 
         if ($hasActive) {

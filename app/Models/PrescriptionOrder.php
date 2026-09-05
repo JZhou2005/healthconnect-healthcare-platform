@@ -10,16 +10,16 @@ class PrescriptionOrder extends Model
     use HasFactory;
 
     protected $fillable = [
+        'encounter_id',
         'clinical_encounter_id',
         'medication_name',
         'dosage',
         'frequency',
         'duration',
         'instructions',
-        'status'
+        'status',
     ];
 
-    // Relationship: Prescription belongs to a Clinical Encounter
     public function clinicalEncounter()
     {
         return $this->belongsTo(ClinicalEncounter::class, 'clinical_encounter_id');
