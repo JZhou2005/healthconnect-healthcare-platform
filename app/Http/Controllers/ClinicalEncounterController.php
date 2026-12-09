@@ -5,144 +5,164 @@ namespace App\Http\Controllers;
 use App\Models\ClinicalEncounter;
 use App\Models\User;
 use App\Services\EhrPrivacyService;
+use App\Strategies\AdminAuditStrategy;
 use App\Strategies\DoctorAccessStrategy;
 use App\Strategies\PatientAccessStrategy;
-use App\Strategies\AdminAuditStrategy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class ClinicalEncounterController extends Controller
 {
-    protected EhrPrivacyService $privacyService;
+    public function __construct(protected EhrPrivacyService $privacyService) {}
 
-    /**
-     * Inject the EhrPrivacyService context for Strategy Pattern implementation.
-     */
-    public function __construct(EhrPrivacyService $privacyService)
+    private function doctorAccess(?ClinicalEncounter $encounter = null, bool $allowAdmin = false): void
     {
-        $this->privacyService = $privacyService;
+        $role = Auth::user()?->role;
+
+        // Allow Admin / Administrator roles to bypass doctor checks when permitted
+        if ($allowAdmin && in_array($role, ['admin', 'administrator'], true)) {
+            return;
+        }
+
+        abort_unless($role === 'doctor', 403);
+
+        if ($encounter) {
+            abort_unless((int) $encounter->doctor_id === (int) Auth::id(), 403);
+        }
     }
 
-    /**
-     * Display a listing of all encounters (For Doctors / staff).
-     */
     public function index()
     {
-        $encounters = ClinicalEncounter::with(['patient', 'doctor'])
-            ->orderBy('encounter_date', 'desc')
-            ->paginate(10);
+        $this->doctorAccess(allowAdmin: true);
+
+        $query = ClinicalEncounter::with(['patient', 'doctor']);
+
+        // Doctors see only their own encounters; Admins see all encounters
+        if (Auth::user()?->role === 'doctor') {
+            $query->where('doctor_id', Auth::id());
+        }
+
+        $encounters = $query->latest('encounter_date')->paginate(10);
 
         return view('encounters.index', compact('encounters'));
     }
 
-    /**
-     * Show the form for recording a new doctor consultation log.
-     */
-    public function create()
+    public function create(Request $request)
     {
-        // Safely fetch patients by role, fallback to all users if role column is missing
-        try {
-            $patients = User::where('role', 'patient')->get();
-            if ($patients->isEmpty()) {
-                $patients = User::all();
-            }
-        } catch (\Exception $e) {
-            $patients = User::all();
-        }
-        
-        return view('encounters.create', compact('patients'));
+        $this->doctorAccess(allowAdmin: true);
+        $patients = User::where('role', 'patient')->orderBy('name')->get();
+        $selectedPatientId = $request->query('patient_id');
+
+        return view('encounters.create', compact('patients', 'selectedPatientId'));
     }
 
-    /**
-     * Store a newly recorded consultation log in the database.
-     */
+    private function clinicalRules(): array
+    {
+        return [
+            'symptoms' => ['required', 'string', 'max:10000'],
+            'vitals' => ['required', 'string', 'max:255'],
+            'diagnosis' => ['required', 'string', 'max:10000'],
+            'private_notes' => ['nullable', 'string', 'max:10000'],
+            'encounter_date' => ['required', 'date'],
+        ];
+    }
+
     public function store(Request $request)
     {
-        // 1. Secure Input Validation (Defends against malformed inputs and XSS threats)
-        $validated = $request->validate([
-            'patient_id'     => 'required|exists:users,id',
-            'booking_id'     => 'nullable|integer',
-            'appointment_id' => 'nullable|integer',
-            'symptoms'       => 'required|string',
-            'vitals'         => 'required|string|max:255',
-            'diagnosis'      => 'required|string',
-            'private_notes'  => 'nullable|string',
-            'encounter_date' => 'required|date',
+        $this->doctorAccess(allowAdmin: true);
+        $data = $request->validate($this->clinicalRules() + [
+            'patient_id' => ['required', Rule::exists('users', 'id')->where('role', 'patient')],
         ]);
+        $data['doctor_id'] = Auth::id();
+        $encounter = ClinicalEncounter::create($data);
 
-        // 2. Automatically assign current logged-in doctor's ID & handle booking_id mapping
-        $validated['doctor_id'] = Auth::id() ?? 1; // Fallback to ID 1 if testing without full login
-        $validated['booking_id'] = $request->input('booking_id') ?? $request->input('appointment_id') ?? null;
-
-        // 3. Save to database using Eloquent ORM
-        $encounter = ClinicalEncounter::create($validated);
-
-        return redirect()->route('encounters.show', $encounter->id)
-            ->with('success', 'Consultation log successfully recorded!');
+        return redirect()->route('encounters.show', $encounter)->with('success', 'Consultation recorded.');
     }
 
-    /**
-     * Display detailed clinical encounter record & attached prescriptions.
-     */
-    public function show($id)
+    public function show(ClinicalEncounter $encounter)
     {
-        $encounter = ClinicalEncounter::with(['patient', 'doctor', 'prescriptions'])->findOrFail($id);
+        $this->doctorAccess($encounter, allowAdmin: true);
+        $encounter->load(['patient', 'doctor', 'prescriptions']);
+
+        // Use AdminAuditStrategy for admins and DoctorAccessStrategy for doctors
+        $strategy = in_array(Auth::user()?->role, ['admin', 'administrator'], true)
+            ? new AdminAuditStrategy
+            : new DoctorAccessStrategy;
+
+        $data = $this->privacyService->setStrategy($strategy)->processRecord($encounter);
+        $encounter = (object) ($data + ['patient' => $encounter->patient, 'doctor' => $encounter->doctor, 'prescriptions' => $encounter->prescriptions]);
 
         return view('encounters.show', compact('encounter'));
     }
 
-    /**
-     * EHR Portal: Allows logged-in patients to securely view their personal medical history.
-     * Uses Strategy Pattern: PatientAccessStrategy (Masks confidential doctor notes).
-     */
-    public function patientEhrIndex()
+    public function edit(ClinicalEncounter $encounter)
     {
-        // Defends against IDOR (Insecure Direct Object Reference) by restricting query to authenticated user ID
-        $patientId = Auth::id() ?? 1; 
+        $this->doctorAccess($encounter, allowAdmin: true);
 
-        $rawEncounters = ClinicalEncounter::with(['doctor', 'prescriptions'])
-            ->where('patient_id', $patientId)
-            ->orderBy('encounter_date', 'desc')
-            ->get();
+        return view('encounters.edit', compact('encounter'));
+    }
 
-        // Apply Strategy Pattern for Patient Data Masking
-        $encounters = $rawEncounters->map(function ($encounter) {
-            $formatted = $this->privacyService
-                ->setStrategy(new PatientAccessStrategy())
-                ->processRecord($encounter);
+    public function update(Request $request, ClinicalEncounter $encounter)
+    {
+        $this->doctorAccess($encounter, allowAdmin: true);
+        $encounter->update($request->validate($this->clinicalRules()));
 
-            // Re-attach relationships for view rendering
-            $formatted['prescriptions'] = $encounter->prescriptions;
-            $formatted['doctor'] = $encounter->doctor;
+        return redirect()->route('encounters.show', $encounter)->with('success', 'Consultation updated.');
+    }
 
-            return (object) $formatted; // Converted to object for Blade syntax compatibility ($encounter->property)
-        });
+    private function filter(Builder $query, Request $request): Builder
+    {
+        $filters = $request->validate([
+            'doctor' => ['nullable', 'string', 'max:255'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => array_merge(['nullable', 'date_format:Y-m-d'], $request->filled('from') ? ['after_or_equal:from'] : []),
+        ]);
+
+        return $query->when($filters['doctor'] ?? null, fn ($q, $name) => $q->whereHas('doctor', fn ($d) => $d->where('name', 'like', '%'.$name.'%')))
+            ->when($filters['from'] ?? null, fn ($q, $date) => $q->whereDate('encounter_date', '>=', $date))
+            ->when($filters['to'] ?? null, fn ($q, $date) => $q->whereDate('encounter_date', '<=', $date));
+    }
+
+    private function patientRecord(ClinicalEncounter $encounter): object
+    {
+        $data = $this->privacyService->setStrategy(new PatientAccessStrategy)->processRecord($encounter);
+
+        // Only explicitly formatted data enters the view; never pass the clinical model.
+        return (object) ($data + ['doctor_name' => $encounter->doctor?->name, 'prescriptions' => $encounter->prescriptions]);
+    }
+
+    public function patientEhrIndex(Request $request)
+    {
+        abort_unless(Auth::user()?->role === 'patient', 403);
+        $query = ClinicalEncounter::where('patient_id', Auth::id())->with([
+            'patient', 'doctor', 'prescriptions' => fn ($q) => $q->whereIn('status', ['AUTHORIZED', 'ISSUED']),
+        ]);
+        $encounters = $this->filter($query, $request)->latest('encounter_date')->paginate(10)->withQueryString();
+        $encounters->through(fn ($record) => $this->patientRecord($record));
 
         return view('patient.ehr_view', compact('encounters'));
     }
 
-    /**
-     * Compliance Auditing: Allows administrators to audit clinical records under medical privacy rules.
-     * Uses Strategy Pattern: AdminAuditStrategy (Masks Patient PII and Redacts Private Notes).
-     */
-    public function adminAuditIndex()
+    public function patientEhrShow(ClinicalEncounter $encounter)
     {
-        $rawEncounters = ClinicalEncounter::with(['patient', 'doctor', 'prescriptions'])
-            ->orderBy('created_at', 'desc')
-            ->get();
+        abort_unless(Auth::user()?->role === 'patient' && (int) $encounter->patient_id === (int) Auth::id(), 403);
+        $encounter->load(['patient', 'doctor', 'prescriptions' => fn ($q) => $q->whereIn('status', ['AUTHORIZED', 'ISSUED'])]);
+        $encounter = $this->patientRecord($encounter);
 
-        // Apply Strategy Pattern for Regulatory Compliance Data Masking
-        $encounters = $rawEncounters->map(function ($encounter) {
-            $formatted = $this->privacyService
-                ->setStrategy(new AdminAuditStrategy())
-                ->processRecord($encounter);
+        return view('patient.ehr_show', compact('encounter'));
+    }
 
-            // Re-attach relationships and parameters for view rendering
-            $formatted['id'] = $encounter->id;
-            $formatted['prescriptions'] = $encounter->prescriptions;
-            $formatted['doctor'] = $encounter->doctor;
+    public function adminAuditIndex(Request $request)
+    {
+        abort_unless(in_array(Auth::user()?->role, ['admin', 'administrator'], true), 403);
+        $query = ClinicalEncounter::with(['patient', 'doctor'])->withCount('prescriptions');
+        $encounters = $this->filter($query, $request)->latest('encounter_date')->paginate(15)->withQueryString();
+        $encounters->through(function ($record) {
+            $data = $this->privacyService->setStrategy(new AdminAuditStrategy)->processRecord($record);
 
-            return (object) $formatted; // Converted to object for Blade syntax compatibility
+            return (object) ($data + ['doctor_name' => $record->doctor?->name, 'prescriptions_count' => $record->prescriptions_count]);
         });
 
         return view('admin.audit_log', compact('encounters'));

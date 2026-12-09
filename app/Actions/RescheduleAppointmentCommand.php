@@ -2,24 +2,28 @@
 
 namespace App\Actions;
 
+use App\Contracts\AppointmentCommand;
 use App\Models\Appointment;
 use App\Models\MedicalProviderSlot;
 use Carbon\Carbon;
 
-class RescheduleAppointmentCommand
+class RescheduleAppointmentCommand implements AppointmentCommand
 {
-    /**
-     * Execute the appointment rescheduling command.
-     */
-    public function execute(int $appointmentId, int $slotId, int $patientId): void
+    public function __construct(
+        private readonly int $appointmentId,
+        private readonly int $slotId,
+        private readonly int $patientId
+    ) {
+    }
+
+    public function execute(): void
     {
-        $appointment = Appointment::where('patient_id', $patientId)
+        $appointment = Appointment::where('patient_id', $this->patientId)
             ->where('status', '!=', 'cancelled')
-            ->findOrFail($appointmentId);
+            ->findOrFail($this->appointmentId);
 
-        $newSlot = MedicalProviderSlot::findOrFail($slotId);
+        $newSlot = MedicalProviderSlot::findOrFail($this->slotId);
 
-        // 1. Release previous slot matching old doctor and appointment date/time safely
         if ($appointment->appointment_date && $appointment->appointment_time) {
             $fullStart = Carbon::parse($appointment->appointment_date . ' ' . $appointment->appointment_time)->format('Y-m-d H:i:s');
 
@@ -36,7 +40,6 @@ class RescheduleAppointmentCommand
 
         $parsedStart = Carbon::parse($newSlot->start_time);
 
-        // 2. Update appointment details with new slot timing
         $appointment->update([
             'appointment_date' => $parsedStart->toDateString(),
             'appointment_time' => $parsedStart->toTimeString(),
@@ -44,7 +47,6 @@ class RescheduleAppointmentCommand
             'status'           => 'scheduled',
         ]);
 
-        // 3. Mark the newly selected slot as booked
         $newSlot->update(['is_booked' => true]);
     }
 }

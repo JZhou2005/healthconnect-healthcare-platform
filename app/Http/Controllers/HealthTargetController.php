@@ -38,7 +38,7 @@ class HealthTargetController extends Controller
 
         $target = new HealthTarget($this->goalData($validated));
         $target->user_id = $request->user()->id;
-        $target->patient_id = $request->user()->patient?->id ?? $request->user()->id;
+        
         $target->current_value = $this->todayProgress($request, $validated['target_category']);
         $target->start_date = today();
         $target->end_date = today()->addYear();

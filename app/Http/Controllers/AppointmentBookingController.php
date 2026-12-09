@@ -7,6 +7,10 @@ use App\Models\User;
 use App\Models\Appointment;
 use App\Models\MedicalProviderSlot;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use App\Actions\CancelAppointmentCommand;
 use Carbon\Carbon;
 
 class AppointmentBookingController extends Controller
@@ -16,11 +20,69 @@ class AppointmentBookingController extends Controller
      */
     public function index()
     {
-        $appointments = Appointment::with('doctor')
+        $appointments = Appointment::with(['doctor', 'queue'])
             ->where('patient_id', Auth::id())
-            ->orderBy('appointment_date', 'desc')
-            ->orderBy('appointment_time', 'desc')
+            ->latest()
             ->get();
+
+        foreach ($appointments as $appointment) {
+            $appointment->live_queue_status = null;
+
+            // Skip appointments that are cancelled or pending
+            if (in_array(strtolower($appointment->status), ['cancelled', 'pending'])) {
+                continue;
+            }
+
+            // Safe multi-stage ticket lookup (by appointment_id first, then patient_id fallback)
+            $queueRecord = $appointment->queue;
+
+            if (!$queueRecord) {
+                $queueRecord = DB::table('appointment_check_ins')
+                    ->where('appointment_id', $appointment->id)
+                    ->first();
+            }
+
+            if (!$queueRecord) {
+                $queueRecord = DB::table('appointment_check_ins')
+                    ->where('patient_id', Auth::id())
+                    ->first();
+            }
+
+            if (!$queueRecord) {
+                $queueRecord = DB::table('clinic_queues')
+                    ->where('patient_id', Auth::id())
+                    ->first();
+            }
+
+            if ($queueRecord) {
+                $ticketNumber = $queueRecord->ticket_number ?? $queueRecord->queue_number ?? '1001';
+                $queueStatus  = $queueRecord->status ?? $queueRecord->queue_status ?? 'waiting';
+
+               // Calculate live position for THIS specific doctor's queue today
+$position = DB::table('appointment_check_ins')
+    ->join('appointments', 'appointment_check_ins.appointment_id', '=', 'appointments.id')
+    ->whereDate('appointment_check_ins.created_at', Carbon::today())
+    ->where('appointments.doctor_id', $appointment->doctor_id)
+    ->whereNotIn(DB::raw('LOWER(appointments.status)'), ['completed', 'cancelled', 'done', 'no_show'])
+    ->where('appointment_check_ins.id', '<=', $queueRecord->id)
+    ->count();
+
+// Fallback if check-in record isn't linked to an appointment row
+if ($position === 0) {
+    $position = 1;
+}
+
+$position = max(1, $position);
+$estimatedWait = ($position - 1) * 10;
+
+                $appointment->live_queue_status = [
+                    'ticket_number'          => $ticketNumber,
+                    'queue_status'           => $queueStatus,
+                    'position_in_queue'      => $position,
+                    'estimated_wait_minutes' => $estimatedWait,
+                ];
+            }
+        }
 
         return view('appointments.index', compact('appointments'));
     }
@@ -28,7 +90,7 @@ class AppointmentBookingController extends Controller
     /**
      * Display available real-time slots with dynamic filters
      */
-   public function create(Request $request)
+    public function create(Request $request)
     {
         // 1. Gather all departments
         $defaultDepartments = ['General Practice', 'Cardiology', 'Pediatrics', 'Dermatology'];
@@ -89,14 +151,12 @@ class AppointmentBookingController extends Controller
             'slot_id' => 'required|exists:medical_provider_slots,id',
         ]);
 
-        $slot = MedicalProviderSlot::findOrFail($request->slot_id);
+        $patientId = Auth::id();
 
-        if ($slot->is_booked) {
-            return back()->with('error', 'This time slot has already been booked by another patient.');
-        }
-
-        $patientId  = Auth::id();
-        $targetDate = Carbon::parse($slot->start_time)->toDateString();
+        // Peek at the slot (unlocked) purely to compute the target date for
+        // the same-day-limit business rule below.
+        $slotPreview = MedicalProviderSlot::findOrFail($request->slot_id);
+        $targetDate  = Carbon::parse($slotPreview->start_time)->toDateString();
 
         // Prevent booking multiple slots on the same day
         $patientAppointments = Appointment::where('patient_id', $patientId)->get();
@@ -122,22 +182,37 @@ class AppointmentBookingController extends Controller
         }
 
         if ($alreadyBookedSameDay) {
-            $formattedDate = Carbon::parse($slot->start_time)->format('M d, Y');
+            $formattedDate = Carbon::parse($slotPreview->start_time)->format('M d, Y');
             return back()->with('error', "You already have an active appointment booked for {$formattedDate}. Patients are limited to 1 appointment per day.");
         }
 
-        // Store appointment
-        Appointment::create([
-            'patient_id'       => $patientId,
-            'doctor_id'        => $slot->doctor_id ?? null,
-            'appointment_date' => $targetDate,
-            'appointment_time' => Carbon::parse($slot->start_time)->format('H:i:s'),
-            'end_time'         => $slot->end_time,
-            'status'           => 'scheduled',
-        ]);
+        // Secure Coding: lock the target slot row for the duration of this transaction
+        $slot = DB::transaction(function () use ($request, $patientId, $targetDate) {
+            $lockedSlot = MedicalProviderSlot::where('id', $request->slot_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        // Mark slot as booked
-        $slot->update(['is_booked' => true]);
+            if ($lockedSlot->is_booked) {
+                return null;
+            }
+
+            $lockedSlot->update(['is_booked' => true]);
+
+            Appointment::create([
+                'patient_id'       => $patientId,
+                'doctor_id'        => $lockedSlot->doctor_id ?? null,
+                'appointment_date' => $targetDate,
+                'appointment_time' => Carbon::parse($lockedSlot->start_time)->format('H:i:s'),
+                'end_time'         => $lockedSlot->end_time,
+                'status'           => 'scheduled',
+            ]);
+
+            return $lockedSlot;
+        });
+
+        if (!$slot) {
+            return back()->with('error', 'This time slot has already been booked by another patient.');
+        }
 
         return redirect()->route('appointments.index')->with('success', 'Appointment booked successfully!');
     }
@@ -147,31 +222,8 @@ class AppointmentBookingController extends Controller
      */
     public function cancel($id)
     {
-        $appointment = Appointment::where('id', $id)
-            ->where('patient_id', Auth::id())
-            ->firstOrFail();
-
-        // 1. Mark appointment as cancelled
-        $appointment->update(['status' => 'cancelled']);
-
-        // 2. Find and unbook corresponding MedicalProviderSlot
-        if ($appointment->doctor_id && $appointment->appointment_date && $appointment->appointment_time) {
-            $fullDateTime = Carbon::parse($appointment->appointment_date . ' ' . $appointment->appointment_time);
-
-            $slot = MedicalProviderSlot::where('doctor_id', $appointment->doctor_id)
-                ->where(function ($q) use ($appointment, $fullDateTime) {
-                    $q->where('start_time', $fullDateTime)
-                      ->orWhere(function ($sub) use ($appointment) {
-                          $sub->whereDate('start_time', $appointment->appointment_date)
-                              ->whereTime('start_time', $appointment->appointment_time);
-                      });
-                })
-                ->first();
-
-            if ($slot) {
-                $slot->update(['is_booked' => false]);
-            }
-        }
+        $command = new CancelAppointmentCommand((int) $id, Auth::id());
+        $command->execute();
 
         return redirect()->back()->with('success', 'Appointment cancelled and time slot released back to available bookings.');
     }

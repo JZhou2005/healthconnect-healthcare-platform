@@ -6,36 +6,30 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
-
     public function up(): void
     {
+        if (Schema::hasTable('clinical_encounters')) {
+            return;
+        }
         Schema::create('clinical_encounters', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
-            $table->foreignId('booking_id')->constrained('appointment_bookings')->onDelete('cascade');
-            $table->foreignId('doctor_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('patient_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('doctor_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('booking_id')->nullable()->constrained('appointment_bookings')->nullOnDelete();
             $table->unsignedBigInteger('appointment_id')->nullable();
-            $table->foreignId('booking_id')->nullable();
-            $table->text('symptoms')->nullable();
-            $table->text('vitals')->nullable();
+            $table->text('symptoms');
+            $table->string('vitals');
             $table->text('diagnosis');
             $table->text('private_notes')->nullable();
+            $table->text('treatment_notes')->nullable(); // Retain team schema compatibility.
             $table->dateTime('encounter_date');
-            $table->text('treatment_notes')->nullable();
             $table->timestamps();
+            $table->index(['patient_id', 'encounter_date']);
         });
     }
 
-
-
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('clinical_encounters');
+        // Medical records are intentionally retained.
     }
 };

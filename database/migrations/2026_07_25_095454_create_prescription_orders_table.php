@@ -6,30 +6,26 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
+        if (Schema::hasTable('prescription_orders')) {
+            return;
+        }
         Schema::create('prescription_orders', function (Blueprint $table) {
-           $table->id();
-            $table->foreignId('encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
-            $table->foreignId('clinical_encounter_id')->constrained('clinical_encounters')->onDelete('cascade');
+            $table->id();
+            $table->foreignId('clinical_encounter_id')->constrained('clinical_encounters')->restrictOnDelete();
             $table->string('medication_name');
             $table->string('dosage');
             $table->string('frequency');
             $table->string('duration');
             $table->text('instructions')->nullable();
-            $table->enum('status', ['DRAFT', 'AUTHORIZED', 'ISSUED'])->default('DRAFT');
+            $table->string('status', 20)->default('DRAFT');
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('prescription_orders');
+        // Medical records are intentionally retained.
     }
 };

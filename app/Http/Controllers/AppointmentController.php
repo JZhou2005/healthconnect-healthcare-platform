@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Appointment;
 use App\Models\MedicalProviderSlot;
 use App\Actions\RescheduleAppointmentCommand;
+use App\Actions\CancelAppointmentCommand;
 use App\Services\PublicHolidayService;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -125,41 +126,27 @@ class AppointmentController extends Controller
     /**
      * Process appointment slot rescheduling using the Command Pattern
      */
-    public function updateReschedule(Request $request, $id, RescheduleAppointmentCommand $command)
-    {
-        $request->validate([
-            'slot_id' => 'required|exists:medical_provider_slots,id',
-        ]);
+    public function updateReschedule(Request $request, $id)
+{
+    $request->validate([
+        'slot_id' => 'required|exists:medical_provider_slots,id',
+    ]);
 
-        // Delegate execution to the command object
-        $command->execute((int)$id, (int)$request->slot_id, Auth::id());
+    $command = new RescheduleAppointmentCommand((int) $id, (int) $request->slot_id, Auth::id());
+    $command->execute();
 
-        return redirect()->route('appointments.index')->with('status', 'Appointment rescheduled successfully!');
-    }
+    return redirect()->route('appointments.index')->with('status', 'Appointment rescheduled successfully!');
+}
 
     /**
      * Cancel an appointment booking and release the associated slot
      */
     public function cancel($id)
-    {
-        $appointment = Appointment::where('patient_id', Auth::id())->findOrFail($id);
+{
+    $command = new CancelAppointmentCommand((int) $id, Auth::id());
+    $command->execute();
 
-        if (strtolower(trim($appointment->status)) === 'cancelled') {
-            return back()->with('error', 'This appointment is already cancelled.');
-        }
+    return back()->with('status', 'Appointment cancelled successfully!');
+}
 
-        $appointment->update(['status' => 'cancelled']);
-
-        if ($appointment->appointment_date && $appointment->appointment_time) {
-            $oldStart = $appointment->appointment_date . ' ' . $appointment->appointment_time;
-            MedicalProviderSlot::where('doctor_id', $appointment->doctor_id)
-                ->where(function ($q) use ($appointment, $oldStart) {
-                    $q->where('start_time', $oldStart)
-                      ->orWhere('start_time', $appointment->appointment_time);
-                })
-                ->update(['is_booked' => false]);
-        }
-
-        return back()->with('status', 'Appointment cancelled successfully!');
-    }
 }

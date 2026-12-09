@@ -74,15 +74,36 @@
                                     @endif
                                 </td>
                                 <td class="py-4 px-6">
-                                    @if(strtolower($booking->status) === 'cancelled')
-                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
-                                            Cancelled
-                                        </span>
-                                    @else
-                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
-                                            {{ ucfirst($booking->status) }}
-                                        </span>
-                                    @endif
+    @if(strtolower($booking->status) === 'cancelled')
+        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
+            Cancelled
+        </span>
+    @else
+        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+            {{ ucfirst($booking->status) }}
+        </span>
+    @endif
+
+    {{-- Web Service Consumption: live queue status fetched from the
+         Patient Check-In & Clinic Queue module's own API
+         (GET /api/queue/status/{ticket_number}) via
+         AppointmentBookingController::index(). Only appears once
+         the patient has actually checked in and a Queue ticket
+         exists for this appointment. --}}
+    @if(!empty($booking->live_queue_status))
+        <div class="mt-1.5 text-xs text-slate-500">
+            <span class="font-semibold text-slate-700">
+                Ticket #{{ $booking->live_queue_status['ticket_number'] }}
+            </span>
+            &middot; {{ ucfirst(str_replace('_', ' ', $booking->live_queue_status['queue_status'])) }}
+            @if(!is_null($booking->live_queue_status['position_in_queue']))
+                &middot; Position {{ $booking->live_queue_status['position_in_queue'] }}
+                (~{{ $booking->live_queue_status['estimated_wait_minutes'] }} min)
+            @endif
+        </div>
+    @endif
+</td>
+
                                 </td>
                                 <td class="py-4 px-6 text-right space-x-2">
                                     @if(strtolower($booking->status) !== 'cancelled')

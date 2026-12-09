@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ClinicalEncounter extends Model
 {
@@ -14,27 +16,30 @@ class ClinicalEncounter extends Model
         'doctor_id',
         'booking_id',
         'appointment_id',
+        'booking_id',
         'symptoms',
         'vitals',
         'diagnosis',
         'private_notes',
-        'encounter_date'
+        'encounter_date',
     ];
 
-    // Relationship: Encounter belongs to a Patient (User)
-    public function patient()
+    protected function casts(): array
+    {
+        return ['encounter_date' => 'datetime'];
+    }
+
+    public function patient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'patient_id');
     }
 
-    // Relationship: Encounter belongs to a Doctor (User)
-    public function doctor()
+    public function doctor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'doctor_id');
     }
 
-    // Relationship: One Encounter has many Prescription Orders
-    public function prescriptions()
+    public function prescriptions(): HasMany
     {
         return $this->hasMany(PrescriptionOrder::class, 'clinical_encounter_id');
     }

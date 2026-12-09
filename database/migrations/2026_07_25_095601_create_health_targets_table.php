@@ -12,12 +12,34 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('health_targets', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
-            $table->string('target_type'); // e.g. Daily Steps, Daily Hydration
-            $table->integer('target_value');
-            $table->timestamps();
-        });
+
+        $table->id();
+
+        $table->foreignId('user_id')
+          ->constrained()
+          ->cascadeOnDelete();
+
+        $table->string('target_title');
+        $table->text('target_description')->nullable();
+
+        $table->string('target_category');
+        $table->string('target_type');
+
+        $table->integer('target_value');
+
+        $table->string('unit');
+
+        $table->string('frequency');
+
+        $table->float('current_value')->default(0);
+
+        $table->date('start_date');
+        $table->date('end_date');
+
+        $table->string('status')->default('active');
+
+        $table->timestamps();
+});
     }
 
     /**

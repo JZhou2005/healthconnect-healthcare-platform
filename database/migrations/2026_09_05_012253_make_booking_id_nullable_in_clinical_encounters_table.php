@@ -6,23 +6,29 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
-{
-    Schema::table('clinical_encounters', function (Blueprint $table) {
-        $table->unsignedBigInteger('booking_id')->nullable()->change();
-    });
-}
+    {
+        if (!Schema::hasColumn('clinical_encounters', 'booking_id')) {
+            Schema::table('clinical_encounters', function (Blueprint $table) {
+                $table->foreignId('booking_id')
+                    ->nullable()
+                    ->constrained('appointment_bookings')
+                    ->nullOnDelete();
+            });
 
-    /**
-     * Reverse the migrations.
-     */
+            return;
+        }
+
+        Schema::table('clinical_encounters', function (Blueprint $table) {
+            $table->unsignedBigInteger('booking_id')
+                ->nullable()
+                ->change();
+        });
+    }
+
     public function down(): void
     {
-        Schema::table('clinical_encounters', function (Blueprint $table) {
-            //
-        });
+        // Intentionally preserve the column and existing booking links.
+        // This compatibility change has no automatic destructive rollback.
     }
 };

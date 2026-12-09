@@ -27,13 +27,17 @@ use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\HealthcarePackageController as AdminHealthcarePackageController;
 
+// Models
+use App\Models\ClinicalEncounter;
+use App\Models\User;
+
 /*
 |--------------------------------------------------------------------------
 | Public & Unauthenticated Routes
 |--------------------------------------------------------------------------
 */
 
-// Updated: Landing page prompting Login/Register
+// Landing page prompting Login/Register
 Route::get('/', function () {
     return view('welcome');
 });
@@ -45,6 +49,22 @@ Route::get('/queue-board/data', [QueueDisplayController::class, 'getLiveData'])-
 
 // API Routes
 Route::post('/api/v1/prescriptions/{id}/issue', [PrescriptionOrderController::class, 'issueApi']);
+
+Route::get('/api/v1/patients/{patient}/health-context', function (User $patient) {
+    // Retrieve latest encounter record if it exists
+    $latestEncounter = ClinicalEncounter::where('patient_id', $patient->id)
+        ->latest('created_at')
+        ->first();
+
+    return response()->json([
+        'patient_id'       => $patient->id,
+        'name'             => $patient->name,
+        'recent_vitals'    => $latestEncounter?->vitals ?? 'No prior vitals recorded',
+        'latest_diagnosis' => $latestEncounter?->diagnosis ?? 'N/A',
+        'medical_history'  => 'No significant history recorded',
+        'allergies'        => 'None reported',
+    ]);
+})->middleware(['auth'])->name('api.v1.patients.health-context');
 
 /*
 |--------------------------------------------------------------------------
@@ -60,9 +80,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/appointments/{id}/reschedule', [AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
     Route::patch('/appointments/{id}/reschedule', [AppointmentController::class, 'updateReschedule'])->name('appointments.updateReschedule');
 
-    // Clinical Encounters & Prescriptions (EHR)
-    Route::get('/encounters/create', [ClinicalEncounterController::class, 'create'])->name('encounters.create');
-    Route::resource('encounters', ClinicalEncounterController::class);
+    // Clinical Encounters & Prescriptions (Accessible by Doctor, Admin, Administrator & Staff)
+    Route::middleware(['role:doctor,admin,administrator,staff'])->group(function () {
+        Route::get('/encounters/create', [ClinicalEncounterController::class, 'create'])->name('encounters.create');
+        Route::resource('encounters', ClinicalEncounterController::class);
+    });
+
     Route::resource('prescriptions', PrescriptionOrderController::class);
     Route::patch('/prescriptions/{id}/status', [PrescriptionOrderController::class, 'updateStatus'])->name('prescriptions.updateStatus');
     
@@ -73,7 +96,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Custom Doctor Audit Log View
     Route::get('/audit-logs', function () {
-        if (Auth::user()->role !== 'doctor') {
+        if (!in_array(Auth::user()->role, ['doctor', 'admin', 'administrator'])) {
             abort(403, 'Unauthorized access.');
         }
 
@@ -179,6 +202,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/ehr', [ClinicalEncounterController::class, 'patientEhrIndex'])->name('ehr');
         Route::get('/health-records', [ClinicalEncounterController::class, 'patientEhrIndex'])->name('health-records.index');
         Route::get('/records', [ClinicalEncounterController::class, 'patientEhrIndex'])->name('records.index');
+        Route::get('/records/{encounter}', [ClinicalEncounterController::class, 'show'])->name('records.show');
         Route::get('/appointments/create', [AppointmentController::class, 'create'])->name('appointments.create');
         Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
 
@@ -210,7 +234,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/patient/checkin', [PatientCheckInController::class, 'index'])->name('patient.checkin.index');
         Route::post('/patient/checkin/{appointment}', [PatientCheckInController::class, 'checkIn'])->name('patient.checkin.process');
 
-        Route::get('/my-bookings', [AppointmentController::class, 'index'])->name('appointments.index');
+        Route::get('/my-bookings', [AppointmentBookingController::class, 'index'])->name('appointments.index');
         Route::get('/appointments/create', [AppointmentBookingController::class, 'create'])->name('appointments.create');
         Route::post('/appointments/store', [AppointmentBookingController::class, 'store'])->name('appointments.store');
         Route::post('/appointments/book', [AppointmentBookingController::class, 'store']);

@@ -3,12 +3,44 @@
 namespace App\Http\Controllers;
 
 use App\Models\SystemNotification;
+use App\Models\User;
+use App\Notifications\DashboardNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class NotificationController extends Controller
 {
+    public function receivePrescriptionEvent(Request $request)
+    {
+        $validated = $request->validate([
+            'requestId' => ['required', 'string', 'max:100'],
+            'timestamp' => ['required', 'string', 'max:100'],
+            'event' => ['required', 'string', 'max:60'],
+            'prescription_id' => ['required', 'integer'],
+            'patient_id' => ['required', 'integer', 'exists:users,id'],
+            'medication' => ['required', 'string', 'max:255'],
+        ]);
+
+        $patient = User::query()
+            ->whereKey($validated['patient_id'])
+            ->where('role', 'patient')
+            ->firstOrFail();
+
+        $patient->notify(new DashboardNotification(
+            'Prescription Update',
+            "Your prescription for {$validated['medication']} has been issued. Please check your clinical record for usage instructions.",
+            'prescription_update',
+        ));
+
+        return response()->json([
+            'requestId' => $validated['requestId'],
+            'timestamp' => now()->toIso8601String(),
+            'status' => 'RECEIVED',
+            'message' => 'Prescription notification stored successfully.',
+        ]);
+    }
+
     public function index(Request $request): View
     {
         $query = SystemNotification::query()

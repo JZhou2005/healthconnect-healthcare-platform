@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\QueueStatusController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\SlotAvailabilityController;
 
 /*
 |--------------------------------------------------------------------------
@@ -17,3 +18,4 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/queue/status/{ticket_number}', [QueueStatusController::class, 'show']);
+Route::get('/v1/slots/available', [SlotAvailabilityController::class, 'index']);

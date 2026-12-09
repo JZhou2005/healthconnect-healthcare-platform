@@ -24,7 +24,7 @@ class PatientWellnessLogController extends Controller
 
         $summary = [
             'steps' => (int) $recentLogs->sum('step_count'),
-            'hydration' => (int) $recentLogs->sum('hydration_volume_ml'),
+            'hydration' => (int) $recentLogs->sum(fn (PatientWellnessLog $log) => $log->hydration_volume_ml ?? $log->hydration_ml ?? 0),
             'sleep' => round((float) $recentLogs->avg('sleep_hours'), 1),
             'exercise' => (int) $recentLogs->sum('exercise_minutes'),
         ];
@@ -43,7 +43,6 @@ class PatientWellnessLogController extends Controller
 
         PatientWellnessLog::create($validated + [
             'user_id' => $request->user()->id,
-            'patient_id' => $request->user()->patient?->id ?? $request->user()->id,
         ]);
 
         return redirect()

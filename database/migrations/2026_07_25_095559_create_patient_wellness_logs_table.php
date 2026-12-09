@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('patient_wellness_logs', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('patient_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
             $table->integer('hydration_ml')->nullable();
             $table->integer('step_count')->nullable();
             $table->float('sleep_hours')->nullable();

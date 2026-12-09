@@ -36,9 +36,13 @@ class SlotController extends Controller
             'duration'   => 'nullable|integer|min:5|max:120',
         ]);
 
-        $user       = auth()->user();
-        $doctorId   = $user->id ?? 1;
-        $department = $user->department ?? $request->input('department', 'General Practice');
+        $user = auth()->user();
+abort_if(!$user, 401, 'Unauthorized: no authenticated doctor session found.');
+
+$doctorId   = $user->id;
+$department = $user->department ?? $request->input('department', 'General Practice');
+
+
 
         $startTime = Carbon::parse($request->start_time);
         $endTime   = Carbon::parse($request->end_time);
